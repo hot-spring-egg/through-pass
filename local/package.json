@@ -1,0 +1,24 @@
+{
+  "name": "through-pass-local",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.19",
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# 学校の鍵ファイル・カードの印刷データ・受付の記録は、絶対にコミットしない
+*.json.key
+学校の鍵_*.json
+*.pdf
+*.csv

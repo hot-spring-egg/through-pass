@@ -1,0 +1,465 @@
+import { render } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import "../style.css";
+import { SCHOOL_NAME } from "../../school";
+import { certId, EVENT_PREFIX, verifyScanned, type CardInfo } from "../../shared/crypto";
+import { recordsToCsv } from "../../shared/csv";
+import { eventYear, targetLabel } from "../../shared/event";
+import { judge, type EntryRecord, type JudgeResult, type Method, type Mode } from "../../shared/judge";
+import { CLASSES, NUMBERS } from "../../shared/roster";
+import { GRADES } from "../../school";
+import { randomId } from "../../shared/b64";
+import { formatJpDate, jstNow } from "../../shared/time";
+import { downloadText, registerServiceWorker, requestPersistentStorage } from "../lib/env";
+import {
+  addRecord,
+  deleteEvent,
+  deviceLabel,
+  eventRecords,
+  listEvents,
+  loadEventToken,
+  markExported,
+  setDeviceLabel,
+  type LoadedEvent,
+} from "../lib/reception-store";
+import { schoolPublicKey } from "../lib/school-key";
+import { useScanner } from "../lib/scanner";
+
+// 受付の画面：通信せずに、この端末の中だけで判定して記録する。
+
+type Pending = { result: JudgeResult; record: EntryRecord; recorded: boolean };
+
+const STATUS_TEXT = { new: "読み込みました", updated: "新しい設定に更新しました", same: "同じ設定を読み込み済みです", older: "この端末には、もっと新しい設定が入っています" };
+
+function LoadEvent({ onLoaded, onCancel }: { onLoaded: (e: LoadedEvent, msg: string) => void; onCancel?: () => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState("");
+  const [camera, setCamera] = useState(false);
+  async function load(token: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const { event, status } = await loadEventToken(token);
+      onLoaded(event, `「${event.config.name}」の設定を${STATUS_TEXT[status]}。`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const { videoRef, camError } = useScanner(
+    (t) => {
+      if (t.startsWith(`${EVENT_PREFIX}.`)) load(t);
+      else setError("行事設定のQRではありません。");
+    },
+    busy || !camera,
+    camera,
+  );
+  return (
+    <div class="card" data-testid="load-event">
+      <h2 style="margin-top:0">行事の設定を読み込む</h2>
+      <p class="muted">管理画面の「行事」で表示した「受付用の行事設定」のQRを読み取るか、書き出したファイルを選んでください。</p>
+      {camera ? (
+        <>
+          <video ref={videoRef} class="scanner" playsInline muted />
+          {camError && <div class="notice ng">{camError}</div>}
+        </>
+      ) : (
+        <button class="block" onClick={() => setCamera(true)}>
+          カメラでQRを読み取る
+        </button>
+      )}
+      <label class="field">
+        <span>ファイルから読み込む</span>
+        <input
+          type="file"
+          accept=".txt,text/plain"
+          name="eventFile"
+          onChange={async (e) => {
+            const f = (e.target as HTMLInputElement).files?.[0];
+            if (f) load(await f.text());
+          }}
+        />
+      </label>
+      <details>
+        <summary class="muted small">文字列を貼り付ける</summary>
+        <textarea name="eventToken" value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+        <button class="secondary" disabled={!text.trim() || busy} onClick={() => load(text)}>
+          読み込む
+        </button>
+      </details>
+      {error && <div class="notice ng">{error}</div>}
+      {onCancel && (
+        <button class="link" onClick={onCancel}>
+          戻る
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ResultView({ p, onRecord, onNext }: { p: Pending; onRecord: () => void; onNext: () => void }) {
+  const r = p.result;
+  return (
+    <div class={`result ${r.level}`} data-testid="scan-result">
+      <div class="head">{p.recorded ? (p.record.mode === "entry" ? "入場を記録しました" : "退場を記録しました") : r.head}</div>
+      <div class="big">{r.child}</div>
+      <div>{r.guardian}</div>
+      {r.window && (
+        <div class="small">
+          {r.window.label}：入場 {r.window.open}〜{r.window.close ?? r.window.exit}／退場 {r.window.exit}
+        </div>
+      )}
+      {r.messages.map((m) => (
+        <div class="small" key={m}>
+          ・{m}
+        </div>
+      ))}
+      <div class="row" style="margin-top:12px">
+        {!p.recorded && r.recordable && r.level === "warn" && (
+          <button onClick={onRecord}>{p.record.mode === "entry" ? "確かめたので入場を記録する" : "退場を記録する"}</button>
+        )}
+        <button class="secondary" onClick={onNext}>
+          {p.recorded ? "次の人" : "記録しないで次へ"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Manual({ onJudge }: { onJudge: (card: CardInfo, method: Method) => void }) {
+  const [g, setG] = useState(1);
+  const [c, setC] = useState(1);
+  const [n, setN] = useState(1);
+  return (
+    <div class="card" data-testid="manual">
+      <h3 style="margin-top:0">番号で記録する（スマホやカードがないとき）</h3>
+      <div class="row">
+        <select name="grade" value={g} onChange={(e) => setG(Number((e.target as HTMLSelectElement).value))}>
+          {GRADES.map((x) => (
+            <option value={x}>{x}年</option>
+          ))}
+        </select>
+        <select name="class" value={c} onChange={(e) => setC(Number((e.target as HTMLSelectElement).value))}>
+          {CLASSES.map((x) => (
+            <option value={x}>{x}組</option>
+          ))}
+        </select>
+        <select name="number" value={n} onChange={(e) => setN(Number((e.target as HTMLSelectElement).value))}>
+          {NUMBERS.map((x) => (
+            <option value={x}>{x}番</option>
+          ))}
+        </select>
+        <button class="secondary" onClick={() => onJudge({ year: 0, grade: g, class: c, number: n, slot: 0, issued: 0 }, "manual")}>
+          確認する
+        </button>
+      </div>
+      <p class="muted small">保護者であることを、学校の名簿などで確かめてから記録してください。</p>
+    </div>
+  );
+}
+
+function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () => void; onSwitch: () => void }) {
+  const [mode, setMode] = useState<Mode>("entry");
+  const [records, setRecords] = useState<EntryRecord[]>([]);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [notice, setNotice] = useState("");
+  const [tab, setTab] = useState<"scan" | "manual" | "records">("scan");
+  const [device, setDevice] = useState(deviceLabel());
+  const busy = useRef(false);
+  const cfg = ev.config;
+  const today = jstNow().date;
+
+  async function reloadRecords() {
+    setRecords(await eventRecords(ev.id));
+  }
+  useEffect(() => {
+    reloadRecords();
+  }, [ev.id]);
+
+  async function save(p: Pending) {
+    await addRecord(p.record);
+    await reloadRecords();
+    setPending({ ...p, recorded: true });
+  }
+
+  async function check(card: CardInfo, method: Method, passId: string, qrTs: number | null) {
+    const now = new Date();
+    const current = await eventRecords(ev.id);
+    const year = method === "manual" ? eventYear(cfg) : card.year;
+    const c = { ...card, year };
+    const result = judge({ mode, now, event: cfg, card: c, passId, method, qrTs, records: current });
+    const record: EntryRecord = {
+      id: randomId("r", 16),
+      eventId: ev.id,
+      at: now.toISOString(),
+      mode,
+      year,
+      grade: c.grade,
+      class: c.class,
+      number: c.number,
+      slot: c.slot,
+      passId,
+      method,
+      level: result.level,
+      qrTs,
+      note: result.level === "ok" ? "" : [result.head, ...result.messages].join(" / "),
+      device,
+    };
+    const p: Pending = { result, record, recorded: false };
+    if (result.level === "ok") await save(p);
+    else setPending(p);
+  }
+
+  const { videoRef, camError } = useScanner(
+    async (text) => {
+      if (busy.current) return;
+      busy.current = true;
+      try {
+        if (text.startsWith(`${EVENT_PREFIX}.`)) {
+          const { event, status } = await loadEventToken(text);
+          setNotice(`「${event.config.name}」の設定を${STATUS_TEXT[status]}。`);
+          onChange();
+          return;
+        }
+        const scanned = await verifyScanned(await schoolPublicKey(), text);
+        if (!scanned) {
+          setPending({
+            result: { level: "ng", head: "来校パスではありません", messages: ["学校が発行したQRではないか、読み取りに失敗しました。もう一度読み取ってください。"], child: "", guardian: "", window: null, recordable: false, duplicate: false },
+            record: {} as EntryRecord,
+            recorded: false,
+          });
+          return;
+        }
+        await check(scanned.cert, scanned.kind, await certId(scanned.cert.bytes), scanned.ts);
+      } catch (e) {
+        setNotice((e as Error).message);
+      } finally {
+        busy.current = false;
+      }
+    },
+    pending !== null || tab !== "scan",
+    tab === "scan",
+  );
+
+  const entered = new Set(records.filter((r) => r.mode === "entry").map((r) => r.passId));
+  const inside = new Map<string, EntryRecord>();
+  for (const r of records) {
+    if (r.mode === "entry") inside.set(r.passId, r);
+    else inside.delete(r.passId);
+  }
+  const unexported = records.length - ev.exportedCount;
+
+  return (
+    <>
+      <div class="card">
+        <div class="row">
+          <div class="grow">
+            <div class="big">{cfg.name}</div>
+            <div class="muted small">
+              {formatJpDate(cfg.date)}　{cfg.windows.map((w) => `${w.label}（${w.targets.map(targetLabel).join("・")}）${w.open}〜${w.exit}`).join("／")}
+            </div>
+          </div>
+          <button class="link" onClick={onSwitch}>
+            行事を切り替える
+          </button>
+        </div>
+        {cfg.date !== today && <div class="notice warn">この行事は今日（{formatJpDate(today)}）ではありません。</div>}
+        <div class="row" style="margin-top:8px">
+          <span data-testid="counts">
+            入場 <strong>{entered.size}</strong>人・校内 <strong>{inside.size}</strong>人（この端末）
+          </span>
+        </div>
+      </div>
+      {notice && (
+        <div class="notice info" onClick={() => setNotice("")}>
+          {notice}
+        </div>
+      )}
+      <div class="tabs">
+        <button class={tab === "scan" ? "active" : ""} onClick={() => setTab("scan")}>
+          読み取り
+        </button>
+        <button class={tab === "manual" ? "active" : ""} onClick={() => setTab("manual")}>
+          番号で記録
+        </button>
+        <button class={tab === "records" ? "active" : ""} onClick={() => setTab("records")}>
+          記録（{records.length}）
+        </button>
+      </div>
+      {tab !== "records" && (
+        <div class="tabs" style="margin-top:8px">
+          <button class={mode === "entry" ? "active" : ""} onClick={() => setMode("entry")} data-testid="mode-entry">
+            入場
+          </button>
+          <button class={mode === "exit" ? "active" : ""} onClick={() => setMode("exit")} data-testid="mode-exit">
+            退場
+          </button>
+        </div>
+      )}
+      {pending && (
+        <ResultView
+          p={pending}
+          onRecord={() => save(pending)}
+          onNext={() => {
+            setPending(null);
+            setNotice("");
+          }}
+        />
+      )}
+      {tab === "scan" && (
+        // 結果を出している間も video は残す（カメラの映像をつなぎ直さないため）
+        <div style={pending ? "display:none" : ""}>
+          <video ref={videoRef} class="scanner" playsInline muted style="margin-top:8px" />
+          {camError && <div class="notice ng">{camError}</div>}
+          <p class="muted small">保護者のスマホのQR、または紙の登録カードのQRを読み取ります。</p>
+        </div>
+      )}
+      {tab === "manual" && !pending && <Manual onJudge={(card, method) => check(card, method, `manual-${randomId("", 10)}`, null)} />}
+      {tab === "records" && (
+        <div class="card">
+          <div class="row">
+            <button
+              onClick={async () => {
+                const all = await eventRecords(ev.id);
+                downloadText(`入校記録_${cfg.date}_${cfg.name}_${device}.csv`, recordsToCsv(all), "text/csv");
+                await markExported(ev.id, all.length);
+                onChange();
+              }}
+              disabled={records.length === 0}
+            >
+              記録をCSVに書き出す
+            </button>
+            <span class="muted small">{ev.exportedAt ? `書き出し済み ${ev.exportedCount}件${unexported > 0 ? `（その後 ${unexported}件）` : ""}` : "まだ書き出していません"}</span>
+          </div>
+          <p class="muted small">書き出したファイルを、管理用のパソコンの「記録」で取り込んでください。</p>
+          <table>
+            <tbody>
+              {[...records].reverse().slice(0, 100).map((r) => (
+                <tr key={r.id}>
+                  <td>{jstNow(new Date(r.at)).hhmm}</td>
+                  <td>{r.mode === "entry" ? "入場" : "退場"}</td>
+                  <td>
+                    {r.grade}年{r.class}組{r.number}番{r.slot ? ` 保護者${r.slot}` : " 手動"}
+                  </td>
+                  <td>{r.level !== "ok" && <span class={`pill ${r.level}`}>要確認</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h3>この端末の設定</h3>
+          <label class="field">
+            <span>受付の名前（記録に残る。例：正門）</span>
+            <input
+              name="device"
+              value={device}
+              onChange={(e) => {
+                setDeviceLabel((e.target as HTMLInputElement).value);
+                setDevice(deviceLabel());
+              }}
+            />
+          </label>
+          <button
+            class="danger"
+            onClick={async () => {
+              const msg =
+                unexported > 0
+                  ? `まだ書き出していない記録が${unexported}件あります。消すと元に戻せません。本当に消しますか？`
+                  : `「${cfg.name}」の設定と記録を、この端末から消しますか？`;
+              if (!confirm(msg)) return;
+              await deleteEvent(ev.id);
+              onSwitch();
+              onChange();
+            }}
+          >
+            この行事の設定と記録を端末から消す
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function App() {
+  const [events, setEvents] = useState<LoadedEvent[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [keyError, setKeyError] = useState("");
+  const today = jstNow().date;
+
+  async function reload(select?: string) {
+    const list = await listEvents();
+    setEvents(list);
+    setSelected((cur) => select ?? (cur && list.some((e) => e.id === cur) ? cur : (list.find((e) => e.config.date === today)?.id ?? null)));
+  }
+  useEffect(() => {
+    registerServiceWorker();
+    requestPersistentStorage();
+    schoolPublicKey().catch((e) => setKeyError((e as Error).message));
+    reload();
+  }, []);
+
+  const ev = events?.find((e) => e.id === selected) ?? null;
+  return (
+    <>
+      <header class="bar">
+        <h1>来校パス 受付　{SCHOOL_NAME}</h1>
+      </header>
+      <main>
+        {keyError && <div class="notice ng">{keyError}</div>}
+        {msg && <div class="notice ok">{msg}</div>}
+        {events === null ? (
+          <p class="muted">読み込み中…</p>
+        ) : ev && !loading ? (
+          <Reception
+            ev={ev}
+            onChange={() => {
+              setMsg("");
+              reload();
+            }}
+            onSwitch={() => setSelected(null)}
+          />
+        ) : (
+          <>
+            {(loading || events.length === 0) && (
+              <LoadEvent
+                onLoaded={(e, m) => {
+                  setMsg(m);
+                  setLoading(false);
+                  reload(e.id);
+                }}
+                onCancel={events.length ? () => setLoading(false) : undefined}
+              />
+            )}
+            {!loading && events.length > 0 && (
+              <div class="card">
+                <h2 style="margin-top:0">行事を選ぶ</h2>
+                {events.map((e) => (
+                  <div class="row" key={e.id} style="margin:6px 0">
+                    <button class={e.config.date === today ? "" : "secondary"} onClick={() => setSelected(e.id)}>
+                      {formatJpDate(e.config.date)} {e.config.name}
+                    </button>
+                  </div>
+                ))}
+                <button class="link" onClick={() => setLoading(true)}>
+                  ほかの行事の設定を読み込む
+                </button>
+              </div>
+            )}
+          </>
+        )}
+        {ev && !loading && (
+          <p style="margin-top:24px">
+            <button class="link" onClick={() => { setSelected(null); setLoading(true); }}>
+              行事の設定を読み込む
+            </button>
+          </p>
+        )}
+      </main>
+    </>
+  );
+}
+
+render(<App />, document.getElementById("app")!);
