@@ -117,3 +117,27 @@
 .manual .scroll:has(table){break-inside:avoid}
 }
 @media print{main.wide:has(.manual){padding:0;max-width:none}}
+@media print{
+.manual.parent{font-size:9.5pt;line-height:1.6}
+.manual.parent .band{padding:4mm 7mm}
+.manual.parent h1{font-size:24pt}
+.manual.parent .hero h1 .sub{font-size:14pt;margin-top:4px}
+.manual.parent h2{font-size:14pt;margin-bottom:6px}
+.manual.parent h3{font-size:11pt}
+.manual.parent .lead,.manual.parent .hero .lead{font-size:10pt}
+.manual.parent .big{font-size:12pt}
+.manual.parent .pic{max-width:62%;margin:8px auto 0;padding:6px}
+.manual.parent ol.steps{grid-template-columns:1fr 1fr;gap:6px}
+.manual.parent ol.steps>li{padding:8px 10px;grid-template-columns:30px minmax(0,1fr);gap:8px}
+.manual.parent ol.steps>li::before{width:30px;height:30px;font-size:15px}
+.manual.parent ol.steps b{font-size:10.5pt}
+.manual.parent dl.qa{grid-template-columns:1fr 1fr;gap:6px}
+.manual.parent dl.qa div{padding:8px 10px}
+.manual.parent dl.qa dt{font-size:10.5pt}
+.manual.parent .grid{gap:8px}
+.manual.parent .box{padding:10px 12px}
+.manual.parent .never span,.manual.parent .only span{padding:4px 10px}
+.manual.parent .never,.manual.parent .only{margin:6px 0;gap:6px}
+.manual.parent .key ol{font-size:10pt}
+.manual.parent .key li{margin:2px 0}
+}

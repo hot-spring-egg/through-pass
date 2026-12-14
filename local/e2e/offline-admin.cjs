@@ -120,6 +120,16 @@ async function readSvgQr(page, selector) {
     const pdfPages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length;
     check(pdfPages >= 6 && pdfPages <= 14, `manual prints as A4 pages (${pdfPages})`);
 
+    // 保護者向けの案内：A4 2ページ（両面1枚）で配れる
+    await admin.click("[data-testid=manual-parent]");
+    await admin.waitForSelector("[data-testid=manual] .parent");
+    check((await admin.innerText("[data-testid=manual]")).includes("個人情報は登録しません"), "parent guide is shown");
+    await admin.emulateMedia({ media: "print" });
+    const ppdf = await admin.pdf({ preferCSSPageSize: true, printBackground: true });
+    await admin.emulateMedia({ media: "screen" });
+    const ppages = (ppdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length;
+    check(ppages === 2, `parent guide prints on one sheet, both sides (${ppages} pages)`);
+
     check(requests.length === 0, `no network requests (${requests.join(", ")})`);
     console.log("ALL OFFLINE ADMIN CHECKS PASSED");
   } finally {
