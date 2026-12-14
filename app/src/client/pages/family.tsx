@@ -67,7 +67,7 @@ function InvitePanel({ pass, onDone }: { pass: DevicePass; onDone: () => void })
   );
 }
 
-function SiblingPanel({ pass, onDone }: { pass: DevicePass; onDone: (added: boolean) => void }) {
+export function SiblingPanel({ pass, onDone }: { pass: DevicePass; onDone: (added: boolean) => void }) {
   const [code, setCode] = useState("");
   const [preview, setPreview] = useState<{ mine: string[]; theirs: string[]; movingDevices: number } | null>(null);
   const [error, setError] = useState("");

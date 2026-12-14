@@ -53,3 +53,36 @@ export function safeEqual(a: string, b: string): boolean {
   for (let i = 0; i < Math.max(ea.length, eb.length); i++) diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
   return diff === 0;
 }
+
+/** D1 の1文あたりのバインド変数の上限 */
+const D1_MAX_PARAMS = 100;
+
+/**
+ * 複数行の INSERT 文を作る。D1 は1回の呼び出しで実行できる文の数に上限があるため、
+ * 1行ずつではなく、1文に入るだけの行をまとめる（800人・4,800枠でも数百文に収まる）。
+ */
+export function insertMany(
+  db: D1Database,
+  table: string,
+  columns: string[],
+  rows: unknown[][],
+  suffix = "",
+): D1PreparedStatement[] {
+  const per = Math.max(1, Math.floor(D1_MAX_PARAMS / columns.length));
+  const out: D1PreparedStatement[] = [];
+  const tuple = `(${columns.map(() => "?").join(", ")})`;
+  for (let i = 0; i < rows.length; i += per) {
+    const chunk = rows.slice(i, i + per);
+    out.push(
+      db
+        .prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES ${chunk.map(() => tuple).join(", ")}${suffix ? ` ${suffix}` : ""}`)
+        .bind(...chunk.flat()),
+    );
+  }
+  return out;
+}
+
+/** 文をまとめて実行する（1回の batch は1つのトランザクション） */
+export async function runBatches(db: D1Database, stmts: D1PreparedStatement[], size = 200): Promise<void> {
+  for (let i = 0; i < stmts.length; i += size) await db.batch(stmts.slice(i, i + size));
+}

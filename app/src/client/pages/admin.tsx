@@ -1,9 +1,11 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { defaultRsvpDeadline, formatJstStamp, schoolYearOf, jstNow, toMinutes, isHhmm } from "../../shared/time";
-import { api, ApiError, errorText } from "../lib/api";
+import { api } from "../lib/api";
 import { critical, goLogin } from "../lib/passkey";
 import { qrSvg } from "../lib/qr";
+import { useAsync } from "../lib/use-async";
+import { ProcedureTab, RenewalTab } from "./admin-year";
 import "../style.css";
 
 // 管理画面
@@ -30,24 +32,6 @@ type EventRow = { id: string; name: string; category: string; date: string; stat
 const STATUS: Record<EventForm["status"], string> = { draft: "下書き", published: "公開", closed: "終了" };
 const STATUS_PILL: Record<EventForm["status"], string> = { draft: "", published: "ok", closed: "" };
 
-function useAsync() {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
-    setBusy(true);
-    setError("");
-    try {
-      return await fn();
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "login_required") goLogin();
-      setError(errorText(e));
-      return undefined;
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { error, setError, busy, run };
-}
 
 // ---------------------------------------------------------------- 行事
 
@@ -800,6 +784,11 @@ const ACTION: Record<string, string> = {
   "family.needs_check_on": "要確認の設定",
   "family.needs_check_off": "要確認の解除",
   "family.unlink": "兄弟姉妹の結びつけ解除",
+  "renewal.apply": "年度更新の確定",
+  "renewal.undo": "年度更新の取り消し",
+  "renewal.finalize": "年度更新の反映（4月1日）",
+  "procedure.update": "手続き期間の設定",
+  "procedure.print": "未完了一覧の印刷",
   "parent.slot_release": "保護者：家族枠の解除",
   "parent.invite": "保護者：家族の招待",
   "parent.transfer": "保護者：機種変更の引き継ぎ",
@@ -844,6 +833,8 @@ const TABS = [
   ["events", "行事"],
   ["families", "家族枠"],
   ["import", "取込"],
+  ["renewal", "年度更新"],
+  ["procedure", "年度初めの手続き"],
   ["staff", "職員"],
   ["audit", "操作ログ"],
 ] as const;
@@ -886,6 +877,8 @@ function Admin() {
         {tab === "events" && <EventsTab />}
         {tab === "families" && <FamiliesTab />}
         {tab === "import" && <ImportTab />}
+        {tab === "renewal" && <RenewalTab />}
+        {tab === "procedure" && <ProcedureTab />}
         {tab === "staff" && <StaffTab me={me} />}
         {tab === "audit" && <AuditTab />}
       </main>

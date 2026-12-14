@@ -77,3 +77,12 @@ video.scanner { width: 100%; max-height: 50vh; background: #000; border-radius: 
 .timeline .tl-bar.late { background: #f3d38a; }
 .rsvp { border-top: 1px solid #e3e6ea; margin-top: 8px; padding-top: 8px; }
 .card > .rsvp:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+/* 印刷（管理画面の未完了一覧・お知らせ） */
+.print-sheet { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  .print-sheet, .print-sheet * { visibility: visible; }
+  .print-sheet { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; white-space: pre-line; }
+  .print-sheet table { width: 100%; border-collapse: collapse; }
+  .print-sheet th, .print-sheet td { border: 1px solid #000; padding: 6px; }
+}

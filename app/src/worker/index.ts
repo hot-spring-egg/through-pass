@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { admin } from "./admin";
-import type { AppEnv } from "./common";
+import type { AppEnv, Env } from "./common";
 import { familyApi } from "./family-api";
 import { parent } from "./parent";
+import { finalizeDueRenewals } from "./renewal";
 import { scan } from "./scan";
 import { staffAuth } from "./staff-auth";
 
@@ -33,4 +34,10 @@ app.onError((err, c) => {
   return c.json({ error: "server_error", message: "サーバーでエラーが起きました" }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  /** 毎日の定期処理（wrangler.jsonc の triggers.crons。日本時間15時） */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(finalizeDueRenewals(env.DB));
+  },
+} satisfies ExportedHandler<Env>;

@@ -8,13 +8,14 @@ import { listPasses, makePassToken, nowSec, removePass, setServerTime, signedApi
 import { isIos, isStandalone, registerServiceWorker } from "../lib/env";
 import { qrSvg } from "../lib/qr";
 import { FamilyView } from "./family";
+import { ProcedureBanner, ProcedureView, type Procedure } from "./procedure";
 import "../style.css";
 
 // 保護者アプリのホーム：当日のQRを表示する
 
 type Rsvp = { deadline: string; open: boolean; maxPeople: number; attending: boolean | null; people: number | null };
 type EventItem = { id: string; name: string; date: string; today: boolean; showQr: boolean; windows: ChildWindow[]; rsvp: Rsvp | null };
-type Me = { school: string; slotId: string; slotNo: number; children: string[]; events: EventItem[]; serverTime: number };
+type Me = { school: string; slotId: string; slotNo: number; children: string[]; events: EventItem[]; procedure: Procedure | null; serverTime: number };
 
 const STATE_TEXT: Record<ChildWindow["state"], string> = {
   before: "受付前",
@@ -148,6 +149,8 @@ function PassView({ pass }: { pass: DevicePass }) {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<{ text: string; disabled: boolean } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const [procOpen, setProcOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -170,7 +173,7 @@ function PassView({ pass }: { pass: DevicePass }) {
       alive = false;
       clearInterval(t);
     };
-  }, [pass.slotId]);
+  }, [pass.slotId, reload]);
 
   if (error && !me) {
     return (
@@ -193,6 +196,17 @@ function PassView({ pass }: { pass: DevicePass }) {
     );
   }
   if (!me) return <div class="card muted">読み込んでいます…</div>;
+  if (procOpen && me.procedure) {
+    return (
+      <ProcedureView
+        pass={pass}
+        p={me.procedure}
+        children={me.children}
+        onChanged={() => setReload((n) => n + 1)}
+        onClose={() => setProcOpen(false)}
+      />
+    );
+  }
 
   const qrEvents = me.events.filter((e) => e.showQr);
   const current = qrEvents.find((e) => e.id === selected) ?? (qrEvents.length === 1 ? qrEvents[0] : null);
@@ -203,6 +217,7 @@ function PassView({ pass }: { pass: DevicePass }) {
 
   return (
     <>
+      {me.procedure && <ProcedureBanner p={me.procedure} onOpen={() => setProcOpen(true)} />}
       <div class="card">
         <div class="muted small">{me.school}</div>
         <div>{me.children.join("、")}</div>

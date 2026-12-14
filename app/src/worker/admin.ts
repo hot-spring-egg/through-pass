@@ -4,8 +4,10 @@ import { randomB64url, randomId, sha256Hex } from "../shared/b64";
 import { resolveTimeSlot } from "../shared/judge";
 import { childLabel, sortChildren, type ChildLabel } from "../shared/labels";
 import { isHhmm, isJstStamp, isoToJstHhmm, jstNow, schoolYearOf, toMinutes } from "../shared/time";
-import { addMinutesIso, audit, fail, nowIso, readJson, type AppEnv, type Role } from "./common";
+import { addMinutesIso, audit, fail, insertMany, nowIso, readJson, runBatches, type AppEnv, type Role } from "./common";
 import { eventTimeSlots, type EventRow } from "./family";
+import { parseCsv, type Csv } from "./csv";
+import { yearAdmin } from "./renewal";
 import { eventStats } from "./scan";
 import { INVITE_MINUTES, requireFresh, requireStaff, validLabel } from "./staff-auth";
 
@@ -317,15 +319,6 @@ admin.get("/events/:id/entries.csv", async (c) => {
 
 // ---------------------------------------------------------------- 取込（tools/issue_cards の出力）
 
-type Csv = string[][];
-export function parseCsv(text: string): Csv {
-  const rows: Csv = [];
-  for (const line of text.replace(/^﻿/, "").split(/\r?\n/)) {
-    if (line.trim() === "") continue;
-    rows.push(line.split(",").map((s) => s.trim()));
-  }
-  return rows;
-}
 
 function expectHeader(name: string, rows: Csv, header: string[]): string[][] {
   if (rows.length === 0 || rows[0].join(",") !== header.join(",")) fail(400, "bad_csv", `${name} の1行目が「${header.join(",")}」ではありません`);
@@ -371,14 +364,14 @@ admin.post("/import", requireFresh, async (c) => {
     }
   }
 
-  const stmts: D1PreparedStatement[] = [];
-  for (const r of families) stmts.push(db.prepare("INSERT INTO families (id, needs_check) VALUES (?, 0)").bind(r[0]));
-  for (const r of children) {
-    stmts.push(db.prepare("INSERT INTO children (family_id, school_year, grade, class, number) VALUES (?, ?, ?, ?, ?)").bind(r[0], Number(r[1]), Number(r[2]), r[3], Number(r[4])));
-  }
-  for (const r of slots) stmts.push(db.prepare("INSERT INTO guardian_slots (id, family_id, slot_no, status) VALUES (?, ?, ?, 'unregistered')").bind(r[0], r[1], Number(r[2])));
-  for (const r of codes) stmts.push(db.prepare("INSERT INTO invite_codes (code_hash, slot_id, expires_at) VALUES (?, ?, ?)").bind(r[0], r[1], new Date(r[2]).toISOString()));
-  for (let i = 0; i < stmts.length; i += 400) await db.batch(stmts.slice(i, i + 400));
+  const issuedAt = nowIso();
+  const stmts: D1PreparedStatement[] = [
+    ...insertMany(db, "families", ["id"], families.map((r) => [r[0]])),
+    ...insertMany(db, "children", ["family_id", "school_year", "grade", "class", "number"], children.map((r) => [r[0], Number(r[1]), Number(r[2]), r[3], Number(r[4])])),
+    ...insertMany(db, "guardian_slots", ["id", "family_id", "slot_no"], slots.map((r) => [r[0], r[1], Number(r[2])])),
+    ...insertMany(db, "invite_codes", ["code_hash", "slot_id", "expires_at", "issued_at"], codes.map((r) => [r[0], r[1], new Date(r[2]).toISOString(), issuedAt])),
+  ];
+  await runBatches(db, stmts);
 
   await audit(c, "import.cards", { families: families.length, children: children.length, slots: slots.length, codes: codes.length });
   return c.json({ ok: true, families: families.length, children: children.length, slots: slots.length, codes: codes.length });
@@ -491,7 +484,16 @@ admin.post("/links/:id/unlink", requireFresh, async (c) => {
   const stmts: D1PreparedStatement[] = [];
   if (ids.length > 0) {
     stmts.push(
-      db.prepare(`UPDATE children SET family_id = ? WHERE family_id = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(l.absorbed_family_id, l.into_family_id, ...ids),
+      // 結びつけたときの児童と、年度更新で進級した後の同じ児童（prev_child_id でたどる）を戻す
+      db
+        .prepare(
+          `UPDATE children SET family_id = ? WHERE family_id = ? AND id IN (
+             WITH RECURSIVE chain(id) AS (
+               SELECT value FROM json_each(?)
+               UNION SELECT c.id FROM children c JOIN chain ON c.prev_child_id = chain.id)
+             SELECT id FROM chain)`,
+        )
+        .bind(l.absorbed_family_id, l.into_family_id, JSON.stringify(ids)),
     );
   }
   // 結びつけのときに止めた枠（鍵のない枠）を未登録に戻す。登録コードは失効しているので、カードの再発行が必要
@@ -566,3 +568,7 @@ admin.get("/audit", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT at, staff_label, action, detail FROM audit_log ORDER BY id DESC LIMIT 300").all();
   return c.json({ log: results });
 });
+
+// ---------------------------------------------------------------- 年度更新・年度初めの手続き（renewal.ts）
+
+admin.route("/", yearAdmin);

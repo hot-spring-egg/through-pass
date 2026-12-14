@@ -269,6 +269,16 @@ familyApi.post("/family/link", deviceAuth, async (c) => {
       )
       .bind(F1, F2),
     db.prepare("DELETE FROM rsvps WHERE family_id = ?").bind(F2),
+    // 年度初めの手続き：受け入れる側の状態を使う（兄弟姉妹の両方の学級で同じ状態として数える）
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO procedure_status (school_year, family_id, done_at, sibling_later, updated_at, updated_by_slot)
+           SELECT school_year, ?, NULL, 0, updated_at, updated_by_slot FROM procedure_status WHERE family_id = ?`,
+      )
+      .bind(F1, F2),
+    db.prepare("DELETE FROM procedure_status WHERE family_id = ?").bind(F2),
+    // 「入学式の後に追加する」を選んでいた家族は、兄弟姉妹を結びつけたので、その予定を消す（完了は「確認しました」で）
+    db.prepare("UPDATE procedure_status SET sibling_later = 0 WHERE family_id = ?").bind(F1),
     db.prepare("INSERT INTO family_links (into_family_id, absorbed_family_id, child_ids, moved_slot_ids, linked_at, linked_by_slot) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(F1, F2, JSON.stringify(kids.map((k) => k.id)), JSON.stringify(target.activeSlots.map((s) => s.id)), now, slot.id),
   );

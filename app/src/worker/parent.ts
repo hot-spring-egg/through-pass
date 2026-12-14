@@ -7,6 +7,8 @@ import { jstNow, jstStamp, schoolYearOf } from "../shared/time";
 import { API_AUTH_SCHEME, API_MAX_SKEW_SEC, apiMessage, isPublicP256Jwk, verifyMessage } from "../shared/token";
 import { fail, nowIso, readJson, type AppEnv } from "./common";
 import { eventTimeSlots, familyChildren, familyRsvp, type EventRow } from "./family";
+import { loadProcedure } from "./renewal";
+import type { ChildLabel } from "../shared/labels";
 
 // 保護者アプリのAPI
 
@@ -131,6 +133,7 @@ parent.get("/me", deviceAuth, async (c) => {
     slotNo: slot.slot_no,
     children: sortChildren(children).map(childLabel),
     events: list,
+    procedure: await procedureFor(db, slot.family_id, children, now.date),
     serverTime: Math.floor(Date.now() / 1000),
   });
 });
@@ -163,4 +166,53 @@ parent.post("/rsvp", deviceAuth, async (c) => {
     .bind(e.id, slot.family_id, body.attending ? 1 : 0, people, nowIso(), slot.id)
     .run();
   return c.json({ ok: true, rsvp: await familyRsvp(db, e.id, slot.family_id) });
+});
+
+// ---------------------------------------------------------------- 年度初めの手続き（設計書 12.6）
+
+/** この家族の手続きの状態。手続き期間外（家族の学年の開始日より前、または締切後）は null */
+async function procedureFor(db: D1Database, familyId: string, children: ChildLabel[], today: string) {
+  if (children.length === 0) return null;
+  const year = schoolYearOf(today);
+  const p = await loadProcedure(db, year);
+  if (!p || today > p.deadline) return null;
+  const starts = children.map((c) => p.startDates[String(c.grade)]).filter(Boolean).sort();
+  if (starts.length === 0 || today < starts[0]) return null;
+  const st = await db
+    .prepare("SELECT done_at, sibling_later FROM procedure_status WHERE school_year = ? AND family_id = ?")
+    .bind(year, familyId)
+    .first<{ done_at: string | null; sibling_later: number }>();
+  const firstGradeStart = p.startDates["1"];
+  return {
+    year,
+    deadline: p.deadline,
+    done: !!st?.done_at,
+    siblingLater: st?.sibling_later === 1,
+    firstGradeStart,
+    // 入学式より前に開いた2〜6年の家族は、新1年生の兄弟姉妹を「入学式の後に追加する」を選べる
+    canDefer: today < firstGradeStart && !children.some((c) => c.grade === 1),
+  };
+}
+
+/** 手続きの完了（done）、または「入学式の後に追加する」（later） */
+parent.post("/procedure", deviceAuth, async (c) => {
+  const slot = c.get("slot");
+  const body = c.get("body");
+  const db = c.env.DB;
+  const today = jstNow().date;
+  const children = await familyChildren(db, slot.family_id, schoolYearOf(today));
+  const p = await procedureFor(db, slot.family_id, children, today);
+  if (!p) fail(409, "no_procedure", "いまは年度初めの手続きの期間ではありません");
+  if (body.action !== "done" && body.action !== "later") fail(400, "bad_request", "action が正しくありません");
+  if (body.action === "later" && !p.canDefer) fail(409, "cannot_defer", "入学式の日を過ぎているため、いま兄弟姉妹のカードを読み取ってください");
+  const done = body.action === "done";
+  await db
+    .prepare(
+      `INSERT INTO procedure_status (school_year, family_id, done_at, sibling_later, updated_at, updated_by_slot) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (school_year, family_id) DO UPDATE SET done_at = excluded.done_at, sibling_later = excluded.sibling_later,
+         updated_at = excluded.updated_at, updated_by_slot = excluded.updated_by_slot`,
+    )
+    .bind(p.year, slot.family_id, done ? nowIso() : null, done ? 0 : 1, nowIso(), slot.id)
+    .run();
+  return c.json({ ok: true, procedure: await procedureFor(db, slot.family_id, children, today) });
 });
