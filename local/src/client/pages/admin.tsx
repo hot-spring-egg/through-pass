@@ -28,6 +28,7 @@ import {
   type AdminRevocation,
 } from "../lib/admin-store";
 import { downloadText, isLocalFile } from "../lib/env";
+import { ManualTab } from "./admin-manual";
 import { CardSheets, CardsTab, type ChildCards } from "./admin-cards";
 import { EventsTab } from "./admin-events";
 
@@ -479,7 +480,7 @@ function DataTab() {
   );
 }
 
-type Tab = "key" | "cards" | "events" | "revocations" | "records" | "data";
+type Tab = "key" | "cards" | "events" | "revocations" | "records" | "data" | "manual";
 const TABS: [Tab, string][] = [
   ["key", "学校の鍵"],
   ["cards", "登録カード"],
@@ -487,6 +488,7 @@ const TABS: [Tab, string][] = [
   ["revocations", "カードの無効化"],
   ["records", "記録"],
   ["data", "保存期間・バックアップ"],
+  ["manual", "説明書"],
 ];
 
 function App() {
@@ -519,7 +521,7 @@ function App() {
 
   return (
     <>
-      <header class="bar">
+      <header class="bar no-print">
         <h1>来校パス 管理{isLocalFile() ? "（校務用パソコン）" : ""}</h1>
         {schoolKey ? <span class="pill ok">鍵を開いています</span> : <span class="pill">鍵は閉じています</span>}
         {!isLocalFile() && (
@@ -529,11 +531,11 @@ function App() {
         )}
       </header>
       <main class="wide">
-        <p class="muted small">
+        <p class="muted small no-print">
           このパソコンの中だけで動きます。データ（行事・記録など）はこのブラウザに保存され、どこにも送りません。児童の名前は使いません（{GRADES.length}学年×{CLASSES.length}組×1〜{NUMBERS.length}番の番号だけ）。
         </p>
-        {purged > 0 && <div class="notice info">保存期間を過ぎた記録を{purged}件消しました。</div>}
-        <div class="tabs">
+        {purged > 0 && <div class="notice info no-print">保存期間を過ぎた記録を{purged}件消しました。</div>}
+        <div class="tabs no-print">
           {TABS.map(([id, label]) => (
             <button class={tab === id ? "active" : ""} onClick={() => setTab(id)}>
               {label}
@@ -553,6 +555,8 @@ function App() {
             <RevocationsTab />
           ) : tab === "records" ? (
             <RecordsTab />
+          ) : tab === "manual" ? (
+            <ManualTab />
           ) : (
             <DataTab />
           )}

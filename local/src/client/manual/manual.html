@@ -1,0 +1,285 @@
+<!-- 説明書の本文（管理画面の「説明書」タブと PDF の両方で使う。学校名・児童の情報は書かない） -->
+<div class="manual">
+<div class="band hero">
+  <div class="in">
+    <p class="kicker">管理職・教職員向け説明書</p>
+    <h1>来校パス<span class="sub">名前を使わずに、保護者だと確かめる</span></h1>
+    <p class="lead" style="margin-top:14px">学校行事の受付で、保護者がスマホのQR（または紙の登録カード）を見せ、受付の端末で読み取って確かめる仕組みです。<b>氏名・顔写真・連絡先は、どこにも保存しません。</b>使うのは「学年・組・出席番号」と「保護者番号（1〜6）」だけです。データを預けるサーバーもなく、受付は通信なしで動きます。</p>
+    <figure class="pic">
+      <div class="scroll"><svg viewBox="0 0 1000 380" role="img" aria-label="校務用パソコンで紙の登録カードを印刷し、保護者がスマホで読み取って登録し、行事の日に受付のChromebookへスマホのQRを見せる。行事の設定は校務用パソコンのQRから、記録はCSVファイルで校務用パソコンへ戻す。">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue)"/></marker>
+          <marker id="as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--warn)"/></marker>
+        </defs>
+        <g font-family="Noto Sans JP, sans-serif" fill="currentColor">
+          <!-- 校務用パソコン -->
+          <rect x="20" y="70" width="210" height="150" rx="14" fill="var(--pale)" stroke="var(--line)"/>
+          <rect x="70" y="88" width="110" height="64" rx="5" fill="var(--deep)"/>
+          <rect x="78" y="95" width="94" height="50" rx="2" fill="var(--blue)" opacity=".55"/>
+          <rect x="56" y="152" width="138" height="9" rx="4" fill="var(--mute)"/>
+          <rect x="140" y="104" width="24" height="30" rx="3" fill="var(--sun)"/><circle cx="152" cy="116" r="5" fill="var(--deep)"/><rect x="150" y="117" width="4" height="10" fill="var(--deep)"/>
+          <text x="125" y="186" text-anchor="middle" font-size="17" font-weight="700">校務用パソコン</text>
+          <text x="125" y="208" text-anchor="middle" font-size="13" fill="var(--mute)">学校の鍵を保管・持ち出さない</text>
+          <!-- 紙の登録カード -->
+          <rect x="270" y="70" width="210" height="150" rx="14" fill="var(--pale)" stroke="var(--line)"/>
+          <rect x="320" y="86" width="110" height="70" rx="4" fill="var(--card)" stroke="var(--mute)"/>
+          <rect x="330" y="96" width="44" height="44" fill="none" stroke="currentColor" stroke-width="3"/>
+          <rect x="338" y="104" width="10" height="10"/><rect x="356" y="104" width="10" height="10"/><rect x="338" y="122" width="10" height="10"/><rect x="356" y="122" width="6" height="6"/>
+          <rect x="382" y="100" width="40" height="6" rx="3" fill="var(--mute)"/><rect x="382" y="114" width="30" height="6" rx="3" fill="var(--mute)"/><rect x="382" y="128" width="36" height="6" rx="3" fill="var(--mute)"/>
+          <text x="375" y="186" text-anchor="middle" font-size="17" font-weight="700">紙の登録カード</text>
+          <text x="375" y="208" text-anchor="middle" font-size="13" fill="var(--mute)">番号とQRだけ・名前なし</text>
+          <!-- 保護者のスマホ -->
+          <rect x="520" y="70" width="210" height="150" rx="14" fill="var(--pale)" stroke="var(--line)"/>
+          <rect x="598" y="82" width="54" height="84" rx="9" fill="var(--deep)"/>
+          <rect x="603" y="92" width="44" height="64" rx="3" fill="#fff"/>
+          <rect x="609" y="103" width="32" height="32" fill="none" stroke="#14213d" stroke-width="3"/><rect x="615" y="109" width="8" height="8" fill="#14213d"/><rect x="627" y="121" width="8" height="8" fill="#14213d"/>
+          <rect x="609" y="142" width="32" height="5" rx="2" fill="var(--ok)"/>
+          <text x="625" y="186" text-anchor="middle" font-size="17" font-weight="700">保護者のスマホ</text>
+          <text x="625" y="208" text-anchor="middle" font-size="13" fill="var(--mute)">QRは30秒ごとに変わる</text>
+          <!-- 受付 Chromebook -->
+          <rect x="770" y="70" width="210" height="150" rx="14" fill="var(--pale)" stroke="var(--line)"/>
+          <rect x="818" y="88" width="114" height="64" rx="5" fill="var(--deep)"/>
+          <rect x="826" y="95" width="98" height="50" rx="2" fill="var(--okpale)"/>
+          <text x="875" y="126" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ok)">入場を記録</text>
+          <rect x="804" y="152" width="142" height="9" rx="4" fill="var(--mute)"/>
+          <text x="875" y="186" text-anchor="middle" font-size="17" font-weight="700">受付（Chromebook）</text>
+          <text x="875" y="208" text-anchor="middle" font-size="13" fill="var(--mute)">外でも通信なしで判定</text>
+          <!-- 上の矢印 -->
+          <line x1="232" y1="145" x2="266" y2="145" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar)"/>
+          <line x1="482" y1="145" x2="516" y2="145" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar)"/>
+          <line x1="732" y1="145" x2="766" y2="145" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar)"/>
+          <text x="250" y="42" text-anchor="middle" font-size="14" font-weight="700">① 印刷して配る</text>
+          <text x="500" y="42" text-anchor="middle" font-size="14" font-weight="700">② 家で読み取って登録</text>
+          <text x="750" y="42" text-anchor="middle" font-size="14" font-weight="700">③ 行事の日に見せる</text>
+          <line x1="250" y1="50" x2="250" y2="138" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/>
+          <line x1="500" y1="50" x2="500" y2="138" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/>
+          <line x1="750" y1="50" x2="750" y2="138" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/>
+          <!-- 下の矢印：行事設定 -->
+          <path d="M150 222 V282 H850 V226" fill="none" stroke="var(--blue)" stroke-width="3" marker-end="url(#ab)"/>
+          <text x="500" y="274" text-anchor="middle" font-size="15" font-weight="700" fill="var(--blue)">行事の設定：パソコンの画面のQRを受付の端末で読み取る（通信なし）</text>
+          <!-- 下の矢印：記録 -->
+          <path d="M900 222 V340 H100 V226" fill="none" stroke="var(--warn)" stroke-width="3" marker-end="url(#as)"/>
+          <text x="500" y="332" text-anchor="middle" font-size="15" font-weight="700" fill="var(--warn)">記録：CSVファイルにしてUSBメモリなどでパソコンへ戻す</text>
+          <text x="500" y="370" text-anchor="middle" font-size="13" fill="var(--mute)">インターネットに置くのはアプリのプログラムだけ。学校名・児童の情報・学校の鍵は置かない</text>
+        </g>
+      </svg></div>
+      <figcaption>情報の流れ。紙のカードとQRで受け渡し、学校の外のサーバーには何も預けません。<span class="screen-only">スマホでは図を横に動かせます。</span></figcaption>
+    </figure>
+  </div>
+</div>
+
+<div class="toc scroll" role="navigation" aria-label="目次">
+  <a href="#decide">管理職に決めていただくこと</a>
+  <a href="#privacy">個人情報の扱い</a>
+  <a href="#risk">リスクと対策</a>
+  <a href="#roles">役割分担</a>
+  <a href="#year">1年の流れ</a>
+  <a href="#howto">使い方の手順</a>
+  <a href="#trouble">困ったとき</a>
+</div>
+
+<section class="band key" id="decide">
+  <div class="in">
+    <h2>管理職に決めていただくこと</h2>
+    <p class="lead">運用の前に、次の5つを決めてください。どれも校内の個人情報の取り扱いに関わります。</p>
+    <ol>
+      <li><b>学校の鍵の担当者</b>：鍵を作り、カードと行事設定を作る人（2名を推奨。1人が不在でも作業できるように）</li>
+      <li><b>鍵ファイルとパスワードの保管方法</b>：鍵ファイルはUSBメモリなど2か所以上に保管。パスワードは鍵ファイルと別の場所（封筒に入れて金庫など）に保管</li>
+      <li><b>記録の保存期間</b>：1〜5年から選択（初期は1年）。期間を過ぎた記録は管理画面を開いたときに自動で消えます</li>
+      <li><b>受付記録（CSVファイル）の扱い</b>：番号だけでも名簿と合わせると個人が分かるため、校内の個人情報と同じ扱いにする</li>
+      <li><b>保護者への案内文の承認</b>：カードの配り方と、「カードは家で保管し、写真を撮らせない」ことのお願い</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" id="privacy">
+  <div class="in">
+    <h2>個人情報の扱い：名前を使わない仕組み</h2>
+    <p class="lead">アプリが扱うのは番号だけです。氏名や写真は、入力する欄そのものがありません。</p>
+    <div class="grid" style="margin-top:14px">
+      <div class="box">
+        <h3>アプリに入れないもの</h3>
+        <div class="never"><span>児童の氏名</span><span>保護者の氏名</span><span>顔写真</span><span>住所</span><span>電話番号</span><span>メールアドレス</span></div>
+        <p class="note">保護者のアカウント登録もありません。</p>
+      </div>
+      <div class="box">
+        <h3>アプリが使うもの</h3>
+        <div class="only"><span>年度</span><span>学年・組・出席番号</span><span>保護者番号（1〜6）</span><span>来校の日時</span></div>
+        <p class="note">「3年1組8番の保護者2」のように記録されます。誰なのかは、学校の名簿と合わせないと分かりません。</p>
+      </div>
+      <div class="box">
+        <h3>どうやって本物と確かめるか</h3>
+        <p>カードには学校の「電子署名」が入っています。署名は学校の鍵でしか作れないので、受付の端末は通信しなくても、学校が作ったカードかどうか確かめられます。スマホのQRは30秒ごとに変わるため、画面の写真を使い回しにくくなっています。</p>
+      </div>
+    </div>
+
+    <h3 style="margin-top:28px">どこに何が保存されるか</h3>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>保存する場所</th><th>保存されるもの</th><th>保存されないもの</th><th>管理する人</th></tr></thead>
+        <tbody>
+          <tr><th>保護者のスマホ</th><td>登録したカード（年度・学年・組・番号・保護者番号）</td><td>氏名・写真・連絡先。スマホから学校へ何も送りません</td><td>保護者</td></tr>
+          <tr><th>受付の端末（Chromebook）</th><td>行事の設定、無効にしたカードの番号、受付の記録（日時・入場/退場・番号・判定）</td><td>氏名・写真・連絡先・学校の鍵</td><td>受付担当</td></tr>
+          <tr><th>校務用パソコン</th><td>学校の鍵（パスワード付き）、学校名（カード印刷用）、行事、取り込んだ記録</td><td>氏名・写真・連絡先</td><td>鍵の担当者</td></tr>
+          <tr><th>鍵ファイルの保管先（USBメモリなど）</th><td>学校の鍵（パスワードで暗号化）</td><td>パスワードそのもの</td><td>鍵の担当者</td></tr>
+          <tr><th>インターネット（GitHub Pages）</th><td>アプリのプログラムだけ</td><td>学校名・児童の情報・記録・学校の鍵</td><td>開発担当</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:8px">学校名も個人情報にあたるため、プログラムには入れていません。学校名は校務用パソコンの中だけに保存し、カードに印刷するときだけ使います。</p>
+
+    <div class="grid" style="margin-top:20px">
+      <div class="box"><p class="big">通信しない</p><p>受付の判定と記録は、端末の中だけで行います。外のWi-Fiがない場所でも使えます。</p></div>
+      <div class="box"><p class="big">サーバーがない</p><p>データを預ける会社やサーバーがありません。漏れる先になる「データベース」がありません。</p></div>
+      <div class="box"><p class="big">鍵は持ち出さない</p><p>学校の鍵は校務用パソコンの中だけで使います。受付の端末には、鍵が本物かを確かめる「公開鍵」だけが入ります。</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band pale" id="risk">
+  <div class="in">
+    <h2>考えられるリスクと対策</h2>
+    <p class="lead">完全に防げないこともあります。弱い点も含めて、正直にまとめました。</p>
+    <div class="risk" style="margin-top:14px">
+      <div class="box"><div><h3>受付の記録が外に出る</h3><p>端末やUSBメモリを紛失したとき。</p></div><div class="fix"><p>記録は番号だけで、名前は入っていません。ただし名簿と合わせると個人が分かるため、校内の個人情報と同じように扱い、取り込んだ後は受付の端末から消します。保存期間を過ぎた記録は自動で消えます。</p></div></div>
+      <div class="box"><div><h3>カードの写真を撮られる</h3><p>写真のQRを読み取ると、別のスマホでも登録できてしまいます。</p></div><div class="fix"><p>カードは家で保管してもらいます。受付では「1人の子につき入れる人数」と「同じQRの使い回し」を確かめ、おかしいときは黄色の表示で職員に知らせます。紛失したカードは管理画面で無効にできます。</p></div></div>
+      <div class="box"><div><h3>学校の鍵が漏れる</h3><p>偽のカードを作られるおそれがあります。</p></div><div class="fix"><p>鍵はパスワード（10文字以上）で暗号化したファイルで、校務用パソコンとUSBメモリにだけ置きます。管理画面は30分操作しないと自動で鍵を閉じます。漏れたときは鍵を作り直し、カードを全員分配り直します。</p></div></div>
+      <div class="box"><div><h3>パスワードを忘れる</h3><p>鍵ファイルは二度と開けません。</p></div><div class="fix"><p>パスワードは鍵ファイルと別の場所に保管してください。忘れたときは鍵を作り直し、カードを全員分配り直します。</p></div></div>
+      <div class="box"><div><h3>受付の端末ごとに記録が分かれる</h3><p>受付が2か所あると、その場では記録を共有できません。</p></div><div class="fix"><p>行事の後、各端末のCSVファイルを管理画面で取り込むと1つにまとまります（同じ記録を2回取り込んでも重なりません）。</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="roles">
+  <div class="in">
+    <h2>だれが何をするか</h2>
+    <div class="grid role" style="margin-top:14px">
+      <div class="box"><p class="who">管理職</p><ul><li>鍵の担当者と保管方法を決める</li><li>記録の保存期間を決める</li><li>保護者への案内文を承認する</li></ul></div>
+      <div class="box"><p class="who">鍵の担当者</p><ul><li>学校の鍵を作る（最初の1回）</li><li>年度初めにカードを印刷する</li><li>行事ごとに設定を作る</li><li>記録を取り込む・カードを無効にする</li></ul></div>
+      <div class="box"><p class="who">学級担任</p><ul><li>カードを児童に配る</li><li>4月末までの登録をクラスで声かけする</li><li>カードをなくした家庭を担当者に伝える</li></ul></div>
+      <div class="box"><p class="who">受付担当</p><ul><li>前日までに受付の端末を準備する</li><li>当日、QRを読み取る</li><li>黄色の表示で確かめる</li><li>終わったら記録を書き出す</li></ul></div>
+      <div class="box"><p class="who">保護者</p><ul><li>カードのQRをスマホで読み取って登録</li><li>行事の日にアプリのQRを見せる</li><li>カードは家で保管する</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band pale" id="year">
+  <div class="in">
+    <h2>1年の流れ</h2>
+    <div class="year" style="margin-top:14px">
+      <div><b>最初の年だけ</b>学校の鍵を作る<br><small>担当者・校務用パソコン</small></div>
+      <div><b>4月はじめ</b>カードを印刷する<br><small>学年ごとに印刷</small></div>
+      <div><b>始業式・入学式の後</b>カードを配る<br><small>前年度のカードは4月30日まで使える</small></div>
+      <div><b>4月末まで</b>保護者が登録する<br><small>担任が声かけ</small></div>
+      <div><b>行事ごと（年7〜8回）</b>設定 → 受付 → 記録の取り込み<br><small>下の手順④〜⑦</small></div>
+      <div><b>年度末</b>保存期間を過ぎた記録が自動で消える<br><small>管理画面を開いたとき</small></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="howto">
+  <div class="in">
+    <h2>使い方の手順</h2>
+    <p class="lead">画面のボタンの名前は<span class="btn">このように</span>表しています。</p>
+
+    <div class="part">
+      <h3>① 最初に1回だけ：学校の鍵を作る <span class="tag">鍵の担当者</span><span class="tag sun">校務用パソコン</span></h3>
+      <ol class="steps">
+        <li><div><b>管理画面のファイルを保存する</b><p>アプリの管理ページを開き、「学校の鍵」にある<span class="btn">校務用パソコンに保存する管理画面</span>を押します。<code>来校パス_管理.html</code> が保存されるので、校務用パソコンのフォルダに置きます。以後はこのファイルをダブルクリックして開きます（Chrome または Edge。インターネットにつながなくても動きます）。</p></div></li>
+        <li><div><b>鍵を作る</b><p>保存したファイルを開き、「学校の鍵」でパスワード（10文字以上）を決めて<span class="btn">学校の鍵を作る</span>を押します。鍵ファイル（<code>学校の鍵_….json</code>）が保存されます。</p></div></li>
+        <li><div><b>鍵ファイルを2か所以上に保管する</b><p>USBメモリなどにコピーします。パスワードは別の場所に保管します。<b>パスワードを忘れると鍵は二度と使えません。</b></p></div></li>
+        <li><div><b>確認番号を控える</b><p>画面に出る「確認番号」（例：ABCD-EF23）を控えます。受付の端末に鍵を登録するとき、見比べるのに使います。</p></div></li>
+      </ol>
+    </div>
+
+    <div class="part">
+      <h3>② 年度初め：カードを印刷して配る <span class="tag">鍵の担当者</span><span class="tag">学級担任</span></h3>
+      <ol class="steps">
+        <li><div><b>鍵を開く</b><p>管理画面の「学校の鍵」で鍵ファイルを選び、パスワードを入れて開きます。</p></div></li>
+        <li><div><b>学校名とクラスの人数を確かめる</b><p>「登録カード」で学校名（カードに印刷するだけ）と、クラスごとの人数を確かめます。各学年4クラス・1クラス40人までです。</p></div></li>
+        <li><div><b>学年ごとに印刷する</b><p>学年（またはクラス）を選んでカードを作り、印刷します。A4用紙1枚が児童1人分で、保護者6人分のカードが並びます。</p></div></li>
+        <li><div><b>児童に配る</b><p>始業式（2〜6年）・入学式（1年）の後に配ります。カードを切り取り、来校する家族1人に1枚ずつ渡すよう案内します。使わないカードは家で保管するか、細かく切って捨ててもらいます。</p></div></li>
+      </ol>
+    </div>
+
+    <div class="part">
+      <h3>③ 保護者の操作（案内用） <span class="tag">保護者</span></h3>
+      <ol class="steps">
+        <li><div><b>カードのQRをスマホのカメラで読み取る</b><p>アプリが開き「登録しました」と出ます。兄弟姉妹がいるときは、それぞれのカードを読み取ります。</p></div></li>
+        <li><div><b>ホーム画面に追加する</b><p>iPhoneは共有ボタンから「ホーム画面に追加」。追加しないと、しばらく使わないうちに登録が消えることがあります。</p></div></li>
+        <li><div><b>行事の日は、アプリを開いてQRを受付に見せる</b><p>QRは30秒ごとに変わります。スクリーンショットではなく、アプリの画面を見せます。</p></div></li>
+        <li><div><b>機種変更したとき</b><p>新しいスマホで、同じカードのQRをもう一度読み取ります。</p></div></li>
+      </ol>
+    </div>
+
+    <div class="part">
+      <h3>④ 行事の準備：設定を作る <span class="tag">鍵の担当者</span><span class="tag sun">校務用パソコン</span></h3>
+      <ol class="steps">
+        <li><div><b>行事を作る</b><p>「行事」で<span class="btn">行事を作る</span>を押し、行事名・日付・1人の子につき入れる人数・再入場を認めるかを決めます。</p></div></li>
+        <li><div><b>時間帯と対象を決める</b><p>学年やクラスごとに、入場の時刻と退場の時刻を決められます（例：低学年は9:00〜11:00、3年1組は9:45〜12:00）。</p></div></li>
+        <li><div><b>受付用の設定を表示する</b><p><span class="btn">受付用の設定</span>を押すと、QRが表示されます。このQRに、行事の設定と無効にしたカードの一覧が入っています。</p></div></li>
+      </ol>
+    </div>
+
+    <div class="part">
+      <h3>⑤ 前日まで：受付の端末を準備する <span class="tag">受付担当</span><span class="tag sun">校内のWi-Fi</span></h3>
+      <ol class="steps">
+        <li><div><b>受付の画面を一度開く（校内のWi-Fiで）</b><p>Chromebookで受付の画面を開きます。これで画面が端末に保存され、以後は通信なしで動きます。Chromeのメニューから「インストール」すると、シェルフから開けます。</p></div></li>
+        <li><div><b>行事の設定を読み込む</b><p><span class="btn">行事の設定を読み込む</span>を押し、校務用パソコンに表示したQRをカメラ（またはバーコードリーダー）で読み取ります。</p></div></li>
+        <li><div><b>初めての端末だけ：確認番号を見比べる</b><p>受付の画面に出た確認番号が、校務用パソコンの確認番号と同じなら<span class="btn">同じなので登録する</span>。違うときは登録しないでください。</p></div></li>
+        <li><div><b>準備ができたか確かめる</b><p>「外（Wi-Fiのない場所）で使う準備」に ✓ が3つ（画面の保存・学校の鍵・今日の行事）並べば準備完了です。</p></div></li>
+      </ol>
+      <p class="note" style="margin-top:8px">設定を変えたとき（時刻の変更、カードの無効化など）は、新しいQRをもう一度読み取ってください。受付の端末には自動では届きません。</p>
+    </div>
+
+    <div class="part">
+      <h3>⑥ 当日：受付をする <span class="tag">受付担当</span><span class="tag sun">通信なし</span></h3>
+      <ol class="steps">
+        <li><div><b>行事を選び、「入場」か「退場」を選ぶ</b><p>今日の行事が1つなら、自動で開きます。</p></div></li>
+        <li><div><b>QRを読み取る</b><p>保護者のスマホのQR、または紙の登録カードのQRを、カメラかバーコードリーダーで読み取ります。</p></div></li>
+        <li><div><b>色を見て対応する</b><p>結果は3色で出ます。</p>
+          <div class="res">
+            <div class="r-ok"><b>緑：記録しました</b><p>そのまま通します。次の人を読み取ります。</p></div>
+            <div class="r-warn"><b>黄：確かめてください</b><p>人数の上限を超えた、再入場、前年度のカードなど。職員が確かめて<span class="btn">記録する</span>か<span class="btn">記録しないで次へ</span>を押します。</p></div>
+            <div class="r-ng"><b>赤：入れません</b><p>対象外の学年、時間外、無効にしたカード、学校のQRではないなど。理由が画面に出ます。</p></div>
+          </div>
+        </div></li>
+        <li><div><b>スマホもカードもないとき</b><p>「番号で記録」で学年・組・番号を選びます。必ず学校の名簿などで保護者だと確かめてから記録します（記録に「手動」と残ります）。</p></div></li>
+      </ol>
+    </div>
+
+    <div class="part">
+      <h3>⑦ 行事の後：記録を学校に戻す <span class="tag">受付担当</span><span class="tag">鍵の担当者</span></h3>
+      <ol class="steps">
+        <li><div><b>受付の端末で書き出す</b><p>「記録」タブで<span class="btn">記録をCSVに書き出す</span>。書き出していない記録が残ったまま画面を閉じようとすると、ブラウザが確かめます。</p></div></li>
+        <li><div><b>USBメモリなどで校務用パソコンへ</b><p>当日のうちに移すことをおすすめします。</p></div></li>
+        <li><div><b>管理画面で取り込む</b><p>「記録」でCSVファイルを選びます。受付が複数あっても1つにまとまり、入場した保護者の人数が出ます。</p></div></li>
+        <li><div><b>受付の端末から消す</b><p>取り込みを確かめたら、受付の端末の「記録」タブで行事を消します。USBメモリのファイルも消します。</p></div></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="band pale" id="trouble">
+  <div class="in">
+    <h2>困ったとき</h2>
+    <dl class="qa" style="margin-top:14px">
+      <div><dt>カードをなくした・写真を撮られたかもしれない</dt><dd>管理画面の「カードの無効化」で、その子の番号（保護者番号）を無効にし、新しいカードを印刷して渡します。無効にした後は、受付の端末に行事の設定をもう一度読み込むと効き始めます。</dd></div>
+      <div><dt>保護者がスマホを忘れた</dt><dd>紙の登録カードを持っていればそのQRを読み取れます。どちらもないときは「番号で記録」で、名簿などで確かめてから記録します。</dd></div>
+      <div><dt>保護者がスマホを替えた</dt><dd>新しいスマホで、同じカードのQRをもう一度読み取ってもらいます。カードがないときは、カードを無効にして新しいカードを渡します。</dd></div>
+      <div><dt>受付で「QRの時刻が合いません」と出る</dt><dd>保護者のスマホの時計がずれているか、古い画面です。アプリを開き直してもらい、もう一度読み取ります。</dd></div>
+      <div><dt>受付の端末が「画面がこの端末に保存されていません」と出る</dt><dd>校内のWi-Fiにつないで、受付の画面を開き直してください。アプリを更新したときも同じです。</dd></div>
+      <div><dt>鍵のパスワードを忘れた／鍵が漏れたかもしれない</dt><dd>鍵を作り直します。古い鍵で作ったカードは使えなくなるため、全員分のカードを印刷し直して配ります。受付の端末も、新しい確認番号で登録し直します（「記録」タブの「登録を消す」）。</dd></div>
+      <div><dt>校務用パソコンを入れ替える</dt><dd>新しいパソコンに管理画面のファイルを置き、「学校の鍵」で鍵ファイルを読み込みます。行事や記録は「保存期間・バックアップ」のバックアップから戻せます（バックアップに鍵は入りません）。</dd></div>
+    </dl>
+  </div>
+</section>
+
+<div class="band foot">
+  <div class="in">
+    <p>この説明書には、学校名・児童や保護者の情報は含まれていません。管理画面の「説明書」から印刷・PDF保存して配布できます。</p>
+    <p>受付の端末（GIGA端末）は、ログアウトしてもブラウザのデータが消えない設定で使ってください。端末の故障や初期化に備えて、記録は行事の当日中に書き出してください。</p>
+  </div>
+</div>
+</div>

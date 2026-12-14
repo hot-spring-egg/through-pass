@@ -106,6 +106,20 @@ async function readSvgQr(page, selector) {
     check((await admin.innerText("[data-testid=admin-fingerprint]")) === fp, "check number shown for reception");
     await admin.screenshot({ path: `${S}/offline-admin.png` });
 
+    // 説明書：管理画面の中で読めて、A4のPDFに印刷できる（学校名は入らない）
+    await admin.click(".tabs >> text=説明書");
+    await admin.waitForSelector("[data-testid=manual] .hero");
+    const manualText = await admin.innerText("[data-testid=manual]");
+    check(manualText.includes("個人情報の扱い") && manualText.includes("使い方の手順") && manualText.includes("困ったとき"), "manual is shown in the admin screen");
+    check((await admin.locator("[data-testid=print-manual]").count()) === 1, "manual has a print / PDF button");
+    await admin.emulateMedia({ media: "print" });
+    const hidden = await admin.evaluate(() => ["header.bar", ".tabs", "[data-testid=print-manual]"].every((q) => document.querySelector(q).getClientRects().length === 0));
+    check(hidden, "only the manual is printed (header, tabs and button are hidden)");
+    const pdf = await admin.pdf({ preferCSSPageSize: true, printBackground: true });
+    await admin.emulateMedia({ media: "screen" });
+    const pdfPages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length;
+    check(pdfPages >= 6 && pdfPages <= 14, `manual prints as A4 pages (${pdfPages})`);
+
     check(requests.length === 0, `no network requests (${requests.join(", ")})`);
     console.log("ALL OFFLINE ADMIN CHECKS PASSED");
   } finally {
