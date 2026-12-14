@@ -10,8 +10,8 @@ import { eventTimeSlots, familyChildren, type EventRow } from "./family";
 
 // 保護者アプリのAPI
 
-type SlotRow = { id: string; family_id: string; slot_no: number; public_key: string | null; status: string; needs_check: number };
-type ParentEnv = AppEnv & { Variables: AppEnv["Variables"] & { slot: SlotRow } };
+export type SlotRow = { id: string; family_id: string; slot_no: number; public_key: string | null; status: string; needs_check: number; transferred_at: string | null };
+export type ParentEnv = AppEnv & { Variables: AppEnv["Variables"] & { slot: SlotRow; body: Record<string, unknown> } };
 
 export const parent = new Hono<ParentEnv>();
 
@@ -53,8 +53,8 @@ parent.post("/join", async (c) => {
   return c.json({ slotId: row.slot_id, slotNo: row.slot_no, children: sortChildren(children).map(childLabel) });
 });
 
-/** 端末の鍵で署名されたリクエストだけを通す */
-const deviceAuth = createMiddleware<ParentEnv>(async (c, next) => {
+/** 端末の鍵で署名されたリクエストだけを通す（本文も署名に含まれる） */
+export const deviceAuth = createMiddleware<ParentEnv>(async (c, next) => {
   const auth = c.req.header("authorization") ?? "";
   const m = new RegExp(`^${API_AUTH_SCHEME} (s_[a-z0-9]{16})\\.(\\d+)\\.([A-Za-z0-9_-]+)$`).exec(auth);
   if (!m) fail(401, "unauthorized", "端末の認証が必要です");
@@ -62,15 +62,28 @@ const deviceAuth = createMiddleware<ParentEnv>(async (c, next) => {
   const ts = Number(tsStr);
   if (Math.abs(Date.now() / 1000 - ts) > API_MAX_SKEW_SEC) fail(401, "clock_skew", "スマホの時刻がずれています。時刻を自動設定にしてください");
   const slot = await c.env.DB
-    .prepare("SELECT s.id, s.family_id, s.slot_no, s.public_key, s.status, f.needs_check FROM guardian_slots s JOIN families f ON f.id = s.family_id WHERE s.id = ?")
+    .prepare(
+      "SELECT s.id, s.family_id, s.slot_no, s.public_key, s.status, s.transferred_at, f.needs_check FROM guardian_slots s JOIN families f ON f.id = s.family_id WHERE s.id = ?",
+    )
     .bind(slotId)
     .first<SlotRow>();
   if (!slot || !slot.public_key) fail(401, "unknown_device", "この端末は登録されていません");
   const path = new URL(c.req.url).pathname;
-  const ok = await verifyMessage(JSON.parse(slot.public_key), apiMessage(c.req.method, path, ts), sig);
+  const text = c.req.method === "GET" ? "" : await c.req.text();
+  if (text.length > 10_000) fail(400, "bad_request", "リクエストが大きすぎます");
+  const ok = await verifyMessage(JSON.parse(slot.public_key), apiMessage(c.req.method, path, ts, text ? await sha256Hex(text) : ""), sig);
   if (!ok) fail(401, "bad_signature", "端末の認証に失敗しました");
   if (slot.status !== "active") fail(403, "slot_disabled", "この端末は無効です。心当たりがない場合は学校に連絡してください");
   c.set("slot", slot);
+  let body: Record<string, unknown> = {};
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      fail(400, "bad_request", "JSON の形式が正しくありません");
+    }
+  }
+  c.set("body", body);
   await next();
 });
 

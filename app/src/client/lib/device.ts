@@ -1,5 +1,6 @@
 import { ECDSA_PARAMS, API_AUTH_SCHEME, apiMessage, formatPassToken, passMessage, signMessage } from "../../shared/token";
-import { api } from "./api";
+import { ApiError } from "./api";
+import { sha256Hex } from "../../shared/b64";
 
 // 端末の鍵（取り出し不可）を IndexedDB に保存する。1台に複数の家族枠を登録できる。
 
@@ -49,10 +50,23 @@ export function nowSec(): number {
   return Math.floor(Date.now() / 1000) + clockOffset;
 }
 
-export async function signedApi<T>(pass: DevicePass, path: string): Promise<T> {
+/** 端末の鍵で署名してAPIを呼ぶ（本文があれば本文も署名に含める） */
+export async function signedApi<T>(pass: DevicePass, path: string, body?: unknown): Promise<T> {
   const ts = nowSec();
-  const sig = await signMessage(pass.key, apiMessage("GET", path, ts));
-  return api<T>(path, { headers: { authorization: `${API_AUTH_SCHEME} ${pass.slotId}.${ts}.${sig}` } });
+  const method = body === undefined ? "GET" : "POST";
+  const text = body === undefined ? "" : JSON.stringify(body);
+  const sig = await signMessage(pass.key, apiMessage(method, path.split("?")[0], ts, text ? await sha256Hex(text) : ""));
+  const res = await fetch(path, {
+    method,
+    headers: { authorization: `${API_AUTH_SCHEME} ${pass.slotId}.${ts}.${sig}`, ...(text ? { "content-type": "application/json" } : {}) },
+    body: text || undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = data as { error?: string; message?: string };
+    throw new ApiError(res.status, d.error ?? "error", d.message ?? "エラーが起きました");
+  }
+  return data as T;
 }
 
 export async function makePassToken(pass: DevicePass, eventId: string): Promise<string> {

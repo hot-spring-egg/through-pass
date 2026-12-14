@@ -6,6 +6,7 @@ import { ApiError, errorText } from "../lib/api";
 import { listPasses, makePassToken, nowSec, removePass, setServerTime, signedApi, type DevicePass } from "../lib/device";
 import { isIos, isStandalone, registerServiceWorker } from "../lib/env";
 import { qrSvg } from "../lib/qr";
+import { FamilyView } from "./family";
 import "../style.css";
 
 // 保護者アプリのホーム：当日のQRを表示する
@@ -188,6 +189,7 @@ function PassView({ pass }: { pass: DevicePass }) {
 function Home() {
   const [passes, setPasses] = useState<DevicePass[] | null>(null);
   const [active, setActive] = useState(0);
+  const [view, setView] = useState<"pass" | "family">(location.hash === "#family" ? "family" : "pass");
 
   useEffect(() => {
     listPasses()
@@ -226,7 +228,23 @@ function Home() {
             ))}
           </div>
         )}
-        {passes && passes[active] && <PassView key={passes[active].slotId} pass={passes[active]} />}
+        {passes && passes[active] && (
+          <>
+            <div class="tabs" style="margin-bottom:4px">
+              <button class={view === "pass" ? "active" : ""} onClick={() => setView("pass")}>
+                来校パス
+              </button>
+              <button class={view === "family" ? "active" : ""} onClick={() => setView("family")}>
+                家族
+              </button>
+            </div>
+            {view === "pass" ? (
+              <PassView key={passes[active].slotId} pass={passes[active]} />
+            ) : (
+              <FamilyView key={passes[active].slotId} pass={passes[active]} />
+            )}
+          </>
+        )}
       </main>
     </>
   );

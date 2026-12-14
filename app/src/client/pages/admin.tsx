@@ -408,7 +408,14 @@ function EventsTab() {
 
 // ---------------------------------------------------------------- 家族枠
 
-type FamilyRow = { familyId: string; number: number; needsCheck: boolean; slots: { id: string; slotNo: number; status: string }[] };
+type FamilyRow = {
+  familyId: string;
+  number: number;
+  needsCheck: boolean;
+  slots: { id: string; slotNo: number; status: string }[];
+  siblings: string[];
+  links: { id: number; children: string }[];
+};
 const SLOT_PILL: Record<string, [string, string]> = { active: ["ok", "登録済"], unregistered: ["", "未登録"], disabled: ["ng", "無効"] };
 
 function FamiliesTab() {
@@ -436,6 +443,11 @@ function FamiliesTab() {
     const msg = r.needsCheck ? "「要確認」を外しますか？" : "この家族を「要確認」にしますか？受付でQRを読み取ると「職員室へ確認」と表示されます。";
     if (!confirm(msg)) return;
     run(() => critical(() => api(`/api/admin/families/${r.familyId}/needs-check`, { body: { value: !r.needsCheck } }))).then(load);
+  };
+
+  const unlink = (linkId: number, label: string) => {
+    if (!confirm(`${label} との兄弟姉妹の結びつけを解除しますか？\n解除した児童の家族には、登録カードの再発行が必要です。`)) return;
+    run(() => critical(() => api(`/api/admin/links/${linkId}/unlink`, { body: {} }))).then(load);
   };
 
   const [g, k] = sel.split("|");
@@ -467,6 +479,7 @@ function FamiliesTab() {
             <thead>
               <tr>
                 <th>番号</th>
+                <th>兄弟姉妹</th>
                 <th>家族枠（1〜6）</th>
                 <th>要確認</th>
               </tr>
@@ -475,6 +488,16 @@ function FamiliesTab() {
               {rows.map((r) => (
                 <tr key={r.familyId + r.number}>
                   <td>{r.number}番</td>
+                  <td class="small">
+                    {r.siblings.join("、")}
+                    {r.links.map((l) => (
+                      <div key={l.id}>
+                        <button class="secondary" style="min-height:0;padding:0 6px;font-size:0.75rem" disabled={busy} onClick={() => unlink(l.id, l.children)}>
+                          {l.children} の結びつけを解除
+                        </button>
+                      </div>
+                    ))}
+                  </td>
                   <td>
                     <div class="row">
                       {r.slots.map((s) => (
@@ -675,6 +698,11 @@ const ACTION: Record<string, string> = {
   "slot.disable": "家族枠の無効化",
   "family.needs_check_on": "要確認の設定",
   "family.needs_check_off": "要確認の解除",
+  "family.unlink": "兄弟姉妹の結びつけ解除",
+  "parent.slot_release": "保護者：家族枠の解除",
+  "parent.invite": "保護者：家族の招待",
+  "parent.transfer": "保護者：機種変更の引き継ぎ",
+  "parent.link_sibling": "保護者：兄弟姉妹の結びつけ",
 };
 
 function AuditTab() {

@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { admin } from "./admin";
 import type { AppEnv } from "./common";
+import { familyApi } from "./family-api";
 import { parent } from "./parent";
 import { scan } from "./scan";
 import { staffAuth } from "./staff-auth";
@@ -19,6 +20,7 @@ app.use(
 );
 
 app.route("/api", parent);
+app.route("/api", familyApi);
 app.route("/api/staff", staffAuth);
 app.route("/api/scan", scan);
 app.route("/api/admin", admin);

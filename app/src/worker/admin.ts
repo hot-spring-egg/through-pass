@@ -315,8 +315,42 @@ admin.get("/families", async (c) => {
     const f = await db.prepare(`SELECT id, needs_check FROM families WHERE id IN (${ph})`).bind(...chunk).all<{ id: string; needs_check: number }>();
     for (const r of f.results) flags.set(r.id, r.needs_check === 1);
   }
+  // 兄弟姉妹（同じ家族の、この学級以外の児童）
+  const siblings = new Map<string, string[]>();
+  for (let i = 0; i < famIds.length; i += 90) {
+    const chunk = famIds.slice(i, i + 90);
+    const r = await db
+      .prepare(`SELECT family_id, grade, class, number FROM children WHERE school_year = ? AND family_id IN (${chunk.map(() => "?").join(",")})`)
+      .bind(year, ...chunk)
+      .all<{ family_id: string; grade: number; class: string; number: number }>();
+    for (const ch of r.results) {
+      if (ch.grade === grade && ch.class === klass) continue;
+      siblings.set(ch.family_id, [...(siblings.get(ch.family_id) ?? []), childLabel(ch)]);
+    }
+  }
+  const links = new Map<string, { id: number; children: string }[]>();
+  for (let i = 0; i < famIds.length; i += 90) {
+    const chunk = famIds.slice(i, i + 90);
+    const r = await db
+      .prepare(`SELECT id, into_family_id, child_ids FROM family_links WHERE unlinked_at IS NULL AND into_family_id IN (${chunk.map(() => "?").join(",")})`)
+      .bind(...chunk)
+      .all<{ id: number; into_family_id: string; child_ids: string }>();
+    for (const l of r.results) {
+      const ids = JSON.parse(l.child_ids) as number[];
+      const ph = ids.map(() => "?").join(",") || "NULL";
+      const ch = await db.prepare(`SELECT grade, class, number FROM children WHERE school_year = ? AND id IN (${ph})`).bind(year, ...ids).all<{ grade: number; class: string; number: number }>();
+      links.set(l.into_family_id, [...(links.get(l.into_family_id) ?? []), { id: l.id, children: ch.results.map(childLabel).join("・") || "（今年度の在籍なし）" }]);
+    }
+  }
   return c.json({
-    families: kids.map((k) => ({ familyId: k.family_id, number: k.number, needsCheck: flags.get(k.family_id) ?? false, slots: slots.get(k.family_id) ?? [] })),
+    families: kids.map((k) => ({
+      familyId: k.family_id,
+      number: k.number,
+      needsCheck: flags.get(k.family_id) ?? false,
+      slots: slots.get(k.family_id) ?? [],
+      siblings: siblings.get(k.family_id) ?? [],
+      links: links.get(k.family_id) ?? [],
+    })),
   });
 });
 
@@ -347,6 +381,31 @@ admin.post("/families/:id/needs-check", requireFresh, async (c) => {
   const r = await c.env.DB.prepare("UPDATE families SET needs_check = ? WHERE id = ?").bind(value ? 1 : 0, id).run();
   if (r.meta.changes !== 1) fail(404, "not_found", "家族が見つかりません");
   await audit(c, value ? "family.needs_check_on" : "family.needs_check_off", { familyId: id });
+  return c.json({ ok: true });
+});
+
+/** 兄弟姉妹の結びつけを解除する（家庭の事情・誤った結びつけ） */
+admin.post("/links/:id/unlink", requireFresh, async (c) => {
+  const id = Number(c.req.param("id"));
+  const db = c.env.DB;
+  const l = await db
+    .prepare("UPDATE family_links SET unlinked_at = ? WHERE id = ? AND unlinked_at IS NULL RETURNING into_family_id, absorbed_family_id, child_ids")
+    .bind(nowIso(), id)
+    .first<{ into_family_id: string; absorbed_family_id: string; child_ids: string }>();
+  if (!l) fail(404, "not_found", "結びつけが見つかりません");
+  const ids = JSON.parse(l.child_ids) as number[];
+  const stmts: D1PreparedStatement[] = [];
+  if (ids.length > 0) {
+    stmts.push(
+      db.prepare(`UPDATE children SET family_id = ? WHERE family_id = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(l.absorbed_family_id, l.into_family_id, ...ids),
+    );
+  }
+  // 結びつけのときに止めた枠（鍵のない枠）を未登録に戻す。登録コードは失効しているので、カードの再発行が必要
+  stmts.push(
+    db.prepare("UPDATE guardian_slots SET status = 'unregistered' WHERE family_id = ? AND status = 'disabled' AND public_key IS NULL AND slot_no <= 6").bind(l.absorbed_family_id),
+  );
+  await db.batch(stmts);
+  await audit(c, "family.unlink", { linkId: id });
   return c.json({ ok: true });
 });
 

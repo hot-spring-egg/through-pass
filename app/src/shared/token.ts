@@ -28,12 +28,12 @@ export function parsePassToken(raw: string): PassToken | null {
   return { slotId, eventId, ts: Number(tsStr), sig };
 }
 
-// 保護者アプリからのAPI呼び出しの署名:  API|<METHOD>|<path>|<発行時刻(秒)>
+// 保護者アプリからのAPI呼び出しの署名:  API|<METHOD>|<path>|<発行時刻(秒)>|<本文のSHA-256（16進）。本文なしは空>
 export const API_AUTH_SCHEME = "TPSig";
 export const API_MAX_SKEW_SEC = 120;
 
-export function apiMessage(method: string, path: string, ts: number): string {
-  return `API|${method.toUpperCase()}|${path}|${ts}`;
+export function apiMessage(method: string, path: string, ts: number, bodyHash = ""): string {
+  return `API|${method.toUpperCase()}|${path}|${ts}|${bodyHash}`;
 }
 
 export async function signMessage(key: CryptoKey, message: string): Promise<string> {
