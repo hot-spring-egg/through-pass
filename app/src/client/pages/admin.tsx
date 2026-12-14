@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { schoolYearOf, jstNow, toMinutes, isHhmm } from "../../shared/time";
+import { defaultRsvpDeadline, formatJstStamp, schoolYearOf, jstNow, toMinutes, isHhmm } from "../../shared/time";
 import { api, ApiError, errorText } from "../lib/api";
 import { critical, goLogin } from "../lib/passkey";
 import { qrSvg } from "../lib/qr";
@@ -20,10 +20,12 @@ type EventForm = {
   maxPerFamily: string;
   allowReentry: boolean;
   exitCheck: boolean;
+  requiresRsvp: boolean;
+  rsvpDeadline: string;
   status: "draft" | "published" | "closed";
   timeSlots: SlotForm[];
 };
-type EventRow = { id: string; name: string; category: string; date: string; status: EventForm["status"] };
+type EventRow = { id: string; name: string; category: string; date: string; status: EventForm["status"]; requiresRsvp: number };
 
 const STATUS: Record<EventForm["status"], string> = { draft: "下書き", published: "公開", closed: "終了" };
 const STATUS_PILL: Record<EventForm["status"], string> = { draft: "", published: "ok", closed: "" };
@@ -72,20 +74,20 @@ const blankSlot = (label: string, targets: Target[]): SlotForm => ({ label, entr
 function templateFor(category: string): Partial<EventForm> {
   switch (category) {
     case "全校公開":
-      return { maxPerFamily: "", timeSlots: [blankSlot("全校", [{ grade: null, class: null }])] };
+      return { maxPerFamily: "", requiresRsvp: false, timeSlots: [blankSlot("全校", [{ grade: null, class: null }])] };
     case "学年公開":
-      return { maxPerFamily: "", timeSlots: [blankSlot("1・2年", [{ grade: 1, class: null }, { grade: 2, class: null }])] };
+      return { maxPerFamily: "", requiresRsvp: false, timeSlots: [blankSlot("1・2年", [{ grade: 1, class: null }, { grade: 2, class: null }])] };
     case "学級公開":
-      return { maxPerFamily: "", timeSlots: [blankSlot("1年1組", [{ grade: 1, class: "1" }])] };
+      return { maxPerFamily: "", requiresRsvp: false, timeSlots: [blankSlot("1年1組", [{ grade: 1, class: "1" }])] };
     case "人数制限":
-      return { maxPerFamily: "2", timeSlots: [blankSlot("6年", [{ grade: 6, class: null }])] };
+      return { maxPerFamily: "2", requiresRsvp: true, timeSlots: [blankSlot("6年", [{ grade: 6, class: null }])] };
     default:
-      return { maxPerFamily: "", timeSlots: [blankSlot("全校", [{ grade: null, class: null }])] };
+      return { maxPerFamily: "", requiresRsvp: true, timeSlots: [blankSlot("全校", [{ grade: null, class: null }])] };
   }
 }
 
 function newEvent(): EventForm {
-  return { name: "", category: "全校公開", date: jstNow().date, allowReentry: true, exitCheck: false, status: "draft", maxPerFamily: "", ...templateFor("全校公開") } as EventForm;
+  return { name: "", category: "全校公開", date: jstNow().date, allowReentry: true, exitCheck: false, status: "draft", maxPerFamily: "", rsvpDeadline: "", ...templateFor("全校公開") } as EventForm;
 }
 
 function Timeline({ slots }: { slots: SlotForm[] }) {
@@ -126,7 +128,7 @@ function EventEditor({ initial, onDone }: { initial: EventForm; onDone: () => vo
 
   function applyTemplate(category: string) {
     const t = templateFor(category);
-    set({ category, ...t });
+    set({ category, ...t, rsvpDeadline: t.requiresRsvp && !f.rsvpDeadline ? defaultRsvpDeadline(f.date) : f.rsvpDeadline });
     setTargetTexts((t.timeSlots ?? []).map((s) => s.targets.map(targetText).join("、")));
   }
 
@@ -137,7 +139,12 @@ function EventEditor({ initial, onDone }: { initial: EventForm; onDone: () => vo
       alert(`時間枠${bad + 1}の対象の書き方が正しくありません。例：全校／3年／3年2組（「、」で区切る）`);
       return;
     }
-    const body = { ...f, maxPerFamily: f.maxPerFamily === "" ? null : Number(f.maxPerFamily), timeSlots };
+    const body = {
+      ...f,
+      maxPerFamily: f.maxPerFamily === "" ? null : Number(f.maxPerFamily),
+      rsvpDeadline: f.requiresRsvp ? f.rsvpDeadline : null,
+      timeSlots,
+    };
     const ok = await run(() => (f.id ? api(`/api/admin/events/${f.id}`, { method: "PUT", body }) : api("/api/admin/events", { body })));
     if (ok) onDone();
   }
@@ -200,7 +207,35 @@ function EventEditor({ initial, onDone }: { initial: EventForm; onDone: () => vo
           <input type="checkbox" checked={f.exitCheck} onChange={(e) => set({ exitCheck: (e.target as HTMLInputElement).checked })} /> 退場時にもスキャンする（退場確認）
         </label>
       </div>
-      {f.category === "申込制" && <div class="notice info">事前申込の機能は今後追加します。現在は、時間枠と対象だけで判定します。</div>}
+      <div class="row">
+        <label>
+          <input
+            type="checkbox"
+            checked={f.requiresRsvp}
+            onChange={(e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              set({ requiresRsvp: on, rsvpDeadline: on && !f.rsvpDeadline ? defaultRsvpDeadline(f.date) : f.rsvpDeadline });
+            }}
+          />{" "}
+          事前申込が必要（保護者がアプリで「参加する／しない」を選ぶ）
+        </label>
+        {f.requiresRsvp && (
+          <label>
+            締切{" "}
+            <input
+              type="datetime-local"
+              name="rsvpDeadline"
+              value={f.rsvpDeadline}
+              onInput={(e) => set({ rsvpDeadline: (e.target as HTMLInputElement).value })}
+            />
+          </label>
+        )}
+      </div>
+      {f.requiresRsvp && (
+        <p class="muted small">
+          申込がない家族や「参加しない」の家族が来たときは、受付で ⚠（職員判断）になります。人数は「1家族あたりの入校上限」まで選べます（上限なしのときは6人まで）。
+        </p>
+      )}
 
       <h3>時間枠</h3>
       <p class="muted small">対象の書き方：全校／3年／3年2組（複数は「、」で区切る）。同じ学年に学年と学級の両方の時間枠があるときは、学級の時間枠が優先されます。</p>
@@ -328,10 +363,64 @@ function EventStats({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+type RsvpSum = { families: number; attending: number; people: number; declined: number; unanswered: number };
+type RsvpSummary = { name: string; deadline: string | null; total: RsvpSum; classes: (RsvpSum & { grade: number; class: string })[] };
+
+function EventRsvps({ id, onClose }: { id: string; onClose: () => void }) {
+  const [s, setS] = useState<RsvpSummary | null>(null);
+  useEffect(() => {
+    api<RsvpSummary>(`/api/admin/events/${id}/rsvps`).then(setS).catch(() => {});
+  }, [id]);
+  if (!s) return null;
+  const row = (label: string, x: RsvpSum, key: string) => (
+    <tr key={key}>
+      <td>{label}</td>
+      <td>{x.families}</td>
+      <td>{x.attending}</td>
+      <td>{x.people}</td>
+      <td>{x.declined}</td>
+      <td>{x.unanswered > 0 ? <strong>{x.unanswered}</strong> : 0}</td>
+    </tr>
+  );
+  return (
+    <div class="card" data-testid="rsvp-summary">
+      <div class="row">
+        <h3 class="grow" style="margin:0">
+          {s.name}：申込状況{s.deadline && <span class="muted small">（締切 {formatJstStamp(s.deadline)}）</span>}
+        </h3>
+        <a class="button secondary" href={`/api/admin/events/${id}/rsvps.csv`}>
+          申込一覧CSV
+        </a>
+        <button class="secondary" onClick={onClose}>
+          閉じる
+        </button>
+      </div>
+      <p class="muted small">家族は、対象の児童のうちいちばん上の子の学級で数えています。CSVには未回答の家族も入ります（児童の番号だけ）。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>学級</th>
+            <th>対象の家族</th>
+            <th>参加</th>
+            <th>参加人数</th>
+            <th>不参加</th>
+            <th>未回答</th>
+          </tr>
+        </thead>
+        <tbody>
+          {s.classes.map((c) => row(`${c.grade}年${/^\d+$/.test(c.class) ? `${c.class}組` : c.class}`, c, `${c.grade}|${c.class}`))}
+          {row("合計", s.total, "total")}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function EventsTab() {
   const [list, setList] = useState<EventRow[]>([]);
   const [editing, setEditing] = useState<EventForm | null>(null);
   const [statsId, setStatsId] = useState<string | null>(null);
+  const [rsvpId, setRsvpId] = useState<string | null>(null);
   const { error, run } = useAsync();
   const load = () => run(async () => setList((await api<{ events: EventRow[] }>("/api/admin/events")).events));
   useEffect(() => {
@@ -340,9 +429,14 @@ function EventsTab() {
 
   async function edit(id: string) {
     const e = await run(() =>
-      api<EventForm & { maxPerFamily: number | null; timeSlots: (SlotForm & { entryClose: string | null })[] }>(`/api/admin/events/${id}`),
+      api<EventForm & { maxPerFamily: number | null; rsvpDeadline: string | null; timeSlots: (SlotForm & { entryClose: string | null })[] }>(`/api/admin/events/${id}`),
     );
-    if (e) setEditing({ ...e, maxPerFamily: e.maxPerFamily === null ? "" : String(e.maxPerFamily), timeSlots: e.timeSlots.map((s) => ({ ...s, entryClose: s.entryClose ?? "" })) });
+    if (e)
+      setEditing({
+        ...e,
+        rsvpDeadline: e.rsvpDeadline ?? "",
+        maxPerFamily: e.maxPerFamily === null ? "" : String(e.maxPerFamily),
+        timeSlots: e.timeSlots.map((s) => ({ ...s, entryClose: s.entryClose ?? "" })) });
   }
 
   if (editing) {
@@ -362,7 +456,8 @@ function EventsTab() {
         <h2 class="grow">行事</h2>
         <button onClick={() => setEditing(newEvent())}>行事を作成</button>
       </div>
-      {statsId && <EventStats id={statsId} onClose={() => setStatsId(null)} />}
+      {statsId && <EventStats key={statsId} id={statsId} onClose={() => setStatsId(null)} />}
+      {rsvpId && <EventRsvps key={rsvpId} id={rsvpId} onClose={() => setRsvpId(null)} />}
       {error && <div class="notice ng">{error}</div>}
       <table>
         <thead>
@@ -390,6 +485,11 @@ function EventsTab() {
                 <button class="secondary" onClick={() => setStatsId(e.id)}>
                   入校状況
                 </button>
+                {e.requiresRsvp ? (
+                  <button class="secondary" onClick={() => setRsvpId(e.id)}>
+                    申込状況
+                  </button>
+                ) : null}
               </td>
             </tr>
           ))}
@@ -694,6 +794,7 @@ const ACTION: Record<string, string> = {
   "event.update": "行事の更新",
   "event.delete": "行事の削除",
   "event.export": "入校記録の出力",
+  "event.rsvp_export": "申込一覧の出力",
   "import.cards": "登録カードの取込",
   "slot.disable": "家族枠の無効化",
   "family.needs_check_on": "要確認の設定",

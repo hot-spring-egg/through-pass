@@ -154,6 +154,11 @@
 - QRは、自分の家族の時間枠の受付開始から退場時刻までの間だけ表示する。それ以外の時間は、時刻の案内だけを表示する。
 - 同じ日に対象の行事が複数あるときは、行事を選んでからQRを表示する。
 - 事前申込が必要な行事は、一覧に「参加する／しない」のボタンを出す（締切日時以降は変更できない）。
+  - 申込は**家族ごとに1件**。家族のどのスマホから答えても同じ申込になり、締切までは変更できる。
+  - 「参加する」のときは人数も選ぶ（1家族あたりの入校上限まで。上限なしのときは6人まで）。
+  - 締切は行事ごとに日時で設定する（初期値は行事の3日前の17:00）。締切前で未回答の行事があると、ホームの上に案内を出す。
+  - 管理画面では、学級ごとの「対象の家族・参加・参加人数・不参加・未回答」を表示し、申込一覧をCSVで出せる（児童の番号と回答だけ。未回答の家族も含む）。
+  - 兄弟姉妹を結びつけたときは、受け入れる側に回答がない行事だけ、下の子の家族の回答を引き継ぐ。
 
 ## 5. 受付での判定ロジック
 
@@ -171,6 +176,8 @@
    - 退場時刻以降                      → ❌「この学年の時間は終了しました」
    （時間枠が複数ある家族は、いちばん有利な結果を採用する）
 6. 事前申込が必要な場合、申込済みか    → 未申込なら ⚠「申込がありません」
+                                          「参加しない」なら ⚠「「参加しない」で申し込まれています」
+                                          申込の人数がすでに校内にいれば ⚠「申込の人数（N人）に達しています」
 7. 家族の入校人数が上限未満か          → 上限なら ⚠「入校上限に達しています」
 8. この家族枠がすでに入校済みか        → 済みなら ⚠「入校済みです（hh:mm）」
 9. 「要確認」フラグがあるか            → あれば ⚠「職員室へ確認してください」
@@ -210,7 +217,7 @@ invite_codes        招待コード
 events              行事
   id, name, category, dates,
   target_scope (all/grade/class), target_values,
-  max_per_family, requires_rsvp, allow_reentry, exit_check, status
+  max_per_family, requires_rsvp, rsvp_deadline, allow_reentry, exit_check, status
 
 event_time_slots    時間枠
   id, event_id, label
@@ -221,8 +228,8 @@ event_time_slots    時間枠
 event_slot_targets  時間枠の割り当て
   time_slot_id, grade, class（class が null の場合は学年全体）
 
-rsvps               事前申込
-  event_id, family_id, attending, updated_at
+rsvps               事前申込（家族ごとに1件）
+  event_id, family_id, attending, people, updated_at, updated_by_slot
 
 entries             入退校記録
   id, event_id, slot_id, device_id, entered_at, exited_at, result, override

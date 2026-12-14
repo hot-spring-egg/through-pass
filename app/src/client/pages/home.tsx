@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ChildWindow } from "../../shared/judge";
+import { formatJpDate, formatJstStamp } from "../../shared/time";
 import { TOKEN_REFRESH_SEC } from "../../shared/token";
 import { ApiError, errorText } from "../lib/api";
 import { listPasses, makePassToken, nowSec, removePass, setServerTime, signedApi, type DevicePass } from "../lib/device";
@@ -11,7 +12,8 @@ import "../style.css";
 
 // 保護者アプリのホーム：当日のQRを表示する
 
-type EventItem = { id: string; name: string; date: string; today: boolean; showQr: boolean; windows: ChildWindow[] };
+type Rsvp = { deadline: string; open: boolean; maxPeople: number; attending: boolean | null; people: number | null };
+type EventItem = { id: string; name: string; date: string; today: boolean; showQr: boolean; windows: ChildWindow[]; rsvp: Rsvp | null };
 type Me = { school: string; slotId: string; slotNo: number; children: string[]; events: EventItem[]; serverTime: number };
 
 const STATE_TEXT: Record<ChildWindow["state"], string> = {
@@ -21,9 +23,70 @@ const STATE_TEXT: Record<ChildWindow["state"], string> = {
   ended: "終了",
 };
 
-function formatDate(d: string): string {
-  const w = "日月火水木金土"[new Date(`${d}T00:00:00Z`).getUTCDay()];
-  return `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日（${w}）`;
+const formatDate = formatJpDate;
+
+/** 事前申込（参加する／しない）。家族で1件なので、家族のだれが答えても同じ */
+function RsvpBox({ pass, event, onChange }: { pass: DevicePass; event: EventItem; onChange: (r: Rsvp) => void }) {
+  const r = event.rsvp!;
+  const [people, setPeople] = useState(r.people ?? 1);
+  const [editing, setEditing] = useState(r.attending === null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function send(attending: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      await signedApi(pass, "/api/rsvp", { eventId: event.id, attending, people: attending ? people : null });
+      onChange({ ...r, attending, people: attending ? people : null });
+      setEditing(false);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const answer =
+    r.attending === null ? null : r.attending ? `参加する（${r.people ?? 1}人）` : "参加しない";
+  return (
+    <div class="rsvp" data-testid="rsvp">
+      <div class="small">
+        事前申込：<strong>{answer ?? "まだ申し込んでいません"}</strong>
+        <span class="muted">（締切 {formatJstStamp(r.deadline)}）</span>
+      </div>
+      {!r.open && <div class="muted small">締切を過ぎたため変更できません。変更が必要な場合は学校に連絡してください。</div>}
+      {r.open && !editing && (
+        <button class="secondary" onClick={() => setEditing(true)}>
+          申込を変更する
+        </button>
+      )}
+      {r.open && editing && (
+        <div class="row" style="margin-top:6px">
+          {r.maxPeople > 1 && (
+            <label class="small">
+              人数{" "}
+              <select value={people} onChange={(e) => setPeople(Number((e.target as HTMLSelectElement).value))}>
+                {Array.from({ length: r.maxPeople }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n}人
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button disabled={busy} onClick={() => send(true)}>
+            参加する
+          </button>
+          <button class="secondary" disabled={busy} onClick={() => send(false)}>
+            参加しない
+          </button>
+        </div>
+      )}
+      {r.open && r.maxPeople > 1 && editing && <div class="muted small">1家族{r.maxPeople}人までです。</div>}
+      {error && <div class="notice ng">{error}</div>}
+    </div>
+  );
 }
 
 function WindowLines({ windows }: { windows: ChildWindow[] }) {
@@ -135,6 +198,8 @@ function PassView({ pass }: { pass: DevicePass }) {
   const current = qrEvents.find((e) => e.id === selected) ?? (qrEvents.length === 1 ? qrEvents[0] : null);
   const todayOthers = me.events.filter((e) => e.today && !e.showQr);
   const upcoming = me.events.filter((e) => !e.today);
+  const needAnswer = me.events.filter((e) => e.rsvp?.open && e.rsvp.attending === null);
+  const setRsvp = (id: string, r: Rsvp) => setMe({ ...me, events: me.events.map((e) => (e.id === id ? { ...e, rsvp: r } : e)) });
 
   return (
     <>
@@ -144,6 +209,12 @@ function PassView({ pass }: { pass: DevicePass }) {
         <div class="big">家族 {me.slotNo}</div>
       </div>
       {error && <div class="notice warn">{error.text}</div>}
+      {needAnswer.length > 0 && (
+        <div class="notice warn">
+          事前申込が必要な行事があります：{needAnswer.map((e) => `${formatDate(e.date)} ${e.name}`).join("、")}
+          {"\n"}行事の欄で「参加する／しない」を選んでください。
+        </div>
+      )}
 
       {qrEvents.length > 1 && (
         <div class="tabs">
@@ -155,12 +226,18 @@ function PassView({ pass }: { pass: DevicePass }) {
         </div>
       )}
       {current && <PassQr pass={pass} event={current} />}
+      {current?.rsvp && (
+        <div class="card">
+          <RsvpBox pass={pass} event={current} onChange={(r) => setRsvp(current.id, r)} />
+        </div>
+      )}
       {qrEvents.length > 1 && !current && <div class="notice info">QRを表示する行事を選んでください。</div>}
 
       {todayOthers.map((e) => (
         <div class="card" key={e.id}>
           <strong>今日：{e.name}</strong>
           <WindowLines windows={e.windows} />
+          {e.rsvp && <RsvpBox pass={pass} event={e} onChange={(r) => setRsvp(e.id, r)} />}
           <div class="muted small">
             {e.windows.every((w) => w.state === "ended") ? "受付時間は終了しました。" : "受付開始の時刻になると、ここにQRが表示されます。"}
           </div>
@@ -178,6 +255,7 @@ function PassView({ pass }: { pass: DevicePass }) {
                 {formatDate(e.date)} {e.name}
               </strong>
               <WindowLines windows={e.windows} />
+              {e.rsvp && <RsvpBox pass={pass} event={e} onChange={(r) => setRsvp(e.id, r)} />}
             </div>
           ))}
         </>

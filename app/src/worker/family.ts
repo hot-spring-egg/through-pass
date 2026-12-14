@@ -1,5 +1,5 @@
 import type { ChildLabel } from "../shared/labels";
-import type { EntryRecord, TimeSlot } from "../shared/judge";
+import type { EntryRecord, Rsvp, TimeSlot } from "../shared/judge";
 
 // 家族・行事まわりのDB読み込み
 
@@ -20,7 +20,17 @@ export type EventRow = {
   allow_reentry: number;
   exit_check: number;
   status: "draft" | "published" | "closed";
+  requires_rsvp: number;
+  rsvp_deadline: string | null;
 };
+
+export async function familyRsvp(db: D1Database, eventId: string, familyId: string): Promise<Rsvp> {
+  const r = await db
+    .prepare("SELECT attending, people FROM rsvps WHERE event_id = ? AND family_id = ?")
+    .bind(eventId, familyId)
+    .first<{ attending: number; people: number | null }>();
+  return r ? { attending: r.attending === 1, people: r.people } : null;
+}
 
 export async function eventTimeSlots(db: D1Database, eventIds: string[]): Promise<Map<string, TimeSlot[]>> {
   const map = new Map<string, TimeSlot[]>();

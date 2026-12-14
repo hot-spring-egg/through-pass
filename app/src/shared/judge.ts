@@ -18,7 +18,10 @@ export type EventInfo = {
   status: "draft" | "published" | "closed";
   maxPerFamily: number | null;
   allowReentry: boolean;
+  requiresRsvp: boolean;
 };
+/** 家族の事前申込（未回答は null） */
+export type Rsvp = { attending: boolean; people: number | null } | null;
 export type EntryRecord = { slotId: string; enteredAt: string; exitedAt: string | null };
 export type WindowState = "before" | "open" | "late" | "ended";
 
@@ -33,6 +36,7 @@ export type JudgeInput = {
   timeSlots: TimeSlot[];
   children: ChildLabel[];
   familyEntries: EntryRecord[];
+  rsvp: Rsvp;
 };
 
 export type ChildWindow = {
@@ -146,12 +150,28 @@ export function judge(input: JudgeInput): JudgeResult {
     messages.push("受付締切を過ぎています");
   }
 
+  // ほかの家族枠で校内にいる人数
+  const othersInside = new Set(
+    input.familyEntries.filter((e) => e.exitedAt === null && e.slotId !== input.slotId).map((e) => e.slotId),
+  ).size;
+
+  // 6. 事前申込
+  if (input.event.requiresRsvp) {
+    if (input.rsvp === null) {
+      codes.push("no_rsvp");
+      messages.push("申込がありません");
+    } else if (!input.rsvp.attending) {
+      codes.push("rsvp_declined");
+      messages.push("「参加しない」で申し込まれています");
+    } else if (input.rsvp.people !== null && othersInside >= input.rsvp.people) {
+      codes.push("rsvp_people");
+      messages.push(`申込の人数（${input.rsvp.people}人）に達しています`);
+    }
+  }
+
   // 7. 家族の入校人数の上限
   if (input.event.maxPerFamily !== null) {
-    const inside = new Set(
-      input.familyEntries.filter((e) => e.exitedAt === null && e.slotId !== input.slotId).map((e) => e.slotId),
-    );
-    if (inside.size >= input.event.maxPerFamily) {
+    if (othersInside >= input.event.maxPerFamily) {
       codes.push("limit");
       messages.push(`この家族の入校が上限（${input.event.maxPerFamily}人）に達しています`);
     }

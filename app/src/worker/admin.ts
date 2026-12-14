@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { randomB64url, randomId, sha256Hex } from "../shared/b64";
-import { childLabel } from "../shared/labels";
-import { isHhmm, toMinutes } from "../shared/time";
+import { resolveTimeSlot } from "../shared/judge";
+import { childLabel, sortChildren, type ChildLabel } from "../shared/labels";
+import { isHhmm, isJstStamp, isoToJstHhmm, jstNow, schoolYearOf, toMinutes } from "../shared/time";
 import { addMinutesIso, audit, fail, nowIso, readJson, type AppEnv, type Role } from "./common";
 import { eventTimeSlots, type EventRow } from "./family";
 import { eventStats } from "./scan";
@@ -36,6 +37,8 @@ type EventInput = {
   maxPerFamily?: unknown;
   allowReentry?: unknown;
   exitCheck?: unknown;
+  requiresRsvp?: unknown;
+  rsvpDeadline?: unknown;
   status?: unknown;
   timeSlots?: unknown;
 };
@@ -46,6 +49,8 @@ type ValidEvent = {
   maxPerFamily: number | null;
   allowReentry: boolean;
   exitCheck: boolean;
+  requiresRsvp: boolean;
+  rsvpDeadline: string | null;
   status: "draft" | "published" | "closed";
   timeSlots: { label: string; entryOpen: string; entryClose: string | null; exitTime: string; targets: { grade: number | null; class: string | null }[] }[];
 };
@@ -65,6 +70,13 @@ export function validateEvent(b: EventInput): { ok: true; value: ValidEvent } | 
     else maxPerFamily = n;
   }
   const status = b.status === "published" || b.status === "closed" ? b.status : "draft";
+  const requiresRsvp = b.requiresRsvp === true;
+  let rsvpDeadline: string | null = null;
+  if (requiresRsvp) {
+    if (!isJstStamp(b.rsvpDeadline)) errors.push("事前申込の締切日時を入力してください");
+    else if (date && b.rsvpDeadline.slice(0, 10) > date) errors.push("事前申込の締切は、行事の日付までにしてください");
+    else rsvpDeadline = b.rsvpDeadline;
+  }
   const slotsIn = Array.isArray(b.timeSlots) ? (b.timeSlots as SlotInput[]) : [];
   if (slotsIn.length === 0) errors.push("時間枠を1つ以上作ってください");
   if (slotsIn.length > 30) errors.push("時間枠は30個までです");
@@ -109,7 +121,7 @@ export function validateEvent(b: EventInput): { ok: true; value: ValidEvent } | 
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
-    value: { name, category, date, maxPerFamily, allowReentry: b.allowReentry !== false, exitCheck: b.exitCheck === true, status, timeSlots },
+    value: { name, category, date, maxPerFamily, allowReentry: b.allowReentry !== false, exitCheck: b.exitCheck === true, requiresRsvp, rsvpDeadline, status, timeSlots },
   };
 }
 
@@ -125,6 +137,8 @@ async function loadEvent(db: D1Database, id: string) {
     maxPerFamily: e.max_per_family,
     allowReentry: e.allow_reentry === 1,
     exitCheck: e.exit_check === 1,
+    requiresRsvp: e.requires_rsvp === 1,
+    rsvpDeadline: e.rsvp_deadline,
     status: e.status,
     timeSlots: slots,
   };
@@ -134,13 +148,15 @@ function writeEventStatements(db: D1Database, id: string, v: ValidEvent, isNew: 
   const stmts: D1PreparedStatement[] = [];
   if (isNew) {
     stmts.push(
-      db.prepare("INSERT INTO events (id, name, category, date, max_per_family, allow_reentry, exit_check, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(id, v.name, v.category, v.date, v.maxPerFamily, v.allowReentry ? 1 : 0, v.exitCheck ? 1 : 0, v.status),
+      db.prepare(
+        "INSERT INTO events (id, name, category, date, max_per_family, allow_reentry, exit_check, requires_rsvp, rsvp_deadline, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(id, v.name, v.category, v.date, v.maxPerFamily, v.allowReentry ? 1 : 0, v.exitCheck ? 1 : 0, v.requiresRsvp ? 1 : 0, v.rsvpDeadline, v.status),
     );
   } else {
     stmts.push(
-      db.prepare("UPDATE events SET name = ?, category = ?, date = ?, max_per_family = ?, allow_reentry = ?, exit_check = ?, status = ? WHERE id = ?")
-        .bind(v.name, v.category, v.date, v.maxPerFamily, v.allowReentry ? 1 : 0, v.exitCheck ? 1 : 0, v.status, id),
+      db.prepare(
+        "UPDATE events SET name = ?, category = ?, date = ?, max_per_family = ?, allow_reentry = ?, exit_check = ?, requires_rsvp = ?, rsvp_deadline = ?, status = ? WHERE id = ?",
+      ).bind(v.name, v.category, v.date, v.maxPerFamily, v.allowReentry ? 1 : 0, v.exitCheck ? 1 : 0, v.requiresRsvp ? 1 : 0, v.rsvpDeadline, v.status, id),
       db.prepare("DELETE FROM event_slot_targets WHERE time_slot_id IN (SELECT id FROM event_time_slots WHERE event_id = ?)").bind(id),
       db.prepare("DELETE FROM event_time_slots WHERE event_id = ?").bind(id),
     );
@@ -159,7 +175,7 @@ function writeEventStatements(db: D1Database, id: string, v: ValidEvent, isNew: 
 }
 
 admin.get("/events", async (c) => {
-  const { results } = await c.env.DB.prepare("SELECT id, name, category, date, status FROM events ORDER BY date DESC, name LIMIT 200").all();
+  const { results } = await c.env.DB.prepare("SELECT id, name, category, date, status, requires_rsvp = 1 AS requiresRsvp FROM events ORDER BY date DESC, name LIMIT 200").all();
   return c.json({ events: results, categories: CATEGORIES });
 });
 
@@ -192,6 +208,7 @@ admin.delete("/events/:id", async (c) => {
   await db.batch([
     db.prepare("DELETE FROM event_slot_targets WHERE time_slot_id IN (SELECT id FROM event_time_slots WHERE event_id = ?)").bind(id),
     db.prepare("DELETE FROM event_time_slots WHERE event_id = ?").bind(id),
+    db.prepare("DELETE FROM rsvps WHERE event_id = ?").bind(id),
     db.prepare("DELETE FROM events WHERE id = ?").bind(id),
   ]);
   await audit(c, "event.delete", { id });
@@ -199,6 +216,83 @@ admin.delete("/events/:id", async (c) => {
 });
 
 admin.get("/events/:id/stats", async (c) => c.json(await eventStats(c.env.DB, c.req.param("id"))));
+
+/** 事前申込の集計：対象の家族ごとの回答（学級は、対象の児童のうちいちばん上の子の学級で数える） */
+async function rsvpRows(db: D1Database, eventId: string) {
+  const event = await db.prepare("SELECT * FROM events WHERE id = ?").bind(eventId).first<EventRow>();
+  if (!event) fail(404, "not_found", "行事が見つかりません");
+  const slots = (await eventTimeSlots(db, [eventId])).get(eventId) ?? [];
+  const { results: kids } = await db
+    .prepare("SELECT family_id, grade, class, number FROM children WHERE school_year = ?")
+    .bind(schoolYearOf(event.date))
+    .all<ChildLabel & { family_id: string }>();
+  const byFamily = new Map<string, ChildLabel[]>();
+  for (const k of kids) {
+    if (!resolveTimeSlot(k, slots)) continue; // 対象外の児童
+    byFamily.set(k.family_id, [...(byFamily.get(k.family_id) ?? []), k]);
+  }
+  const { results: answers } = await db
+    .prepare("SELECT family_id, attending, people, updated_at FROM rsvps WHERE event_id = ?")
+    .bind(eventId)
+    .all<{ family_id: string; attending: number; people: number | null; updated_at: string }>();
+  const answerOf = new Map(answers.map((a) => [a.family_id, a]));
+  const rows = [...byFamily.entries()].map(([familyId, children]) => {
+    const sorted = sortChildren(children);
+    const a = answerOf.get(familyId);
+    return { children: sorted, answer: a ? { attending: a.attending === 1, people: a.people, updatedAt: a.updated_at } : null };
+  });
+  rows.sort((x, y) => {
+    const a = x.children[0];
+    const b = y.children[0];
+    return a.grade - b.grade || a.class.localeCompare(b.class, "ja", { numeric: true }) || a.number - b.number;
+  });
+  return { event, rows };
+}
+
+admin.get("/events/:id/rsvps", async (c) => {
+  const { event, rows } = await rsvpRows(c.env.DB, c.req.param("id"));
+  type Sum = { families: number; attending: number; people: number; declined: number; unanswered: number };
+  const empty = (): Sum => ({ families: 0, attending: 0, people: 0, declined: 0, unanswered: 0 });
+  const total = empty();
+  const classes = new Map<string, Sum & { grade: number; class: string }>();
+  for (const r of rows) {
+    const top = r.children[0];
+    const key = `${top.grade}|${top.class}`;
+    if (!classes.has(key)) classes.set(key, { grade: top.grade, class: top.class, ...empty() });
+    for (const s of [total, classes.get(key)!]) {
+      s.families++;
+      if (!r.answer) s.unanswered++;
+      else if (r.answer.attending) {
+        s.attending++;
+        s.people += r.answer.people ?? 1;
+      } else s.declined++;
+    }
+  }
+  return c.json({
+    name: event.name,
+    date: event.date,
+    requiresRsvp: event.requires_rsvp === 1,
+    deadline: event.rsvp_deadline,
+    total,
+    classes: [...classes.values()],
+  });
+});
+
+/** 事前申込の一覧CSV（児童の番号と回答だけ。未回答の家族も含む） */
+admin.get("/events/:id/rsvps.csv", async (c) => {
+  const id = c.req.param("id");
+  const { rows } = await rsvpRows(c.env.DB, id);
+  const lines = ["児童,回答,人数,回答日時"];
+  for (const r of rows) {
+    const when = r.answer ? `${jstNow(new Date(r.answer.updatedAt)).date} ${isoToJstHhmm(r.answer.updatedAt)}` : "";
+    const ans = !r.answer ? "未回答" : r.answer.attending ? "参加" : "不参加";
+    lines.push([r.children.map(childLabel).join("・"), ans, r.answer?.attending ? (r.answer.people ?? "") : "", when].join(","));
+  }
+  await audit(c, "event.rsvp_export", { id });
+  return new Response("\uFEFF" + lines.join("\r\n"), {
+    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="rsvps_${id}.csv"` },
+  });
+});
 
 /** 入校記録のCSV（番号だけ） */
 admin.get("/events/:id/entries.csv", async (c) => {

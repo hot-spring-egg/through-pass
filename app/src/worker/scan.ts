@@ -5,7 +5,7 @@ import { childLabel, sortChildren } from "../shared/labels";
 import { jstNow, schoolYearOf, toMinutes } from "../shared/time";
 import { TOKEN_MAX_AGE_SEC, parsePassToken, passMessage, verifyMessage } from "../shared/token";
 import { addMinutesIso, fail, nowIso, readJson, type AppEnv, type Ctx } from "./common";
-import { eventTimeSlots, familyChildren, familyEntries, type EventRow } from "./family";
+import { eventTimeSlots, familyChildren, familyEntries, familyRsvp, type EventRow } from "./family";
 import { requireStaff } from "./staff-auth";
 
 // 受付（設計書 5章）
@@ -54,10 +54,11 @@ scan.post("/", async (c) => {
   if (!event) return c.json(ng("invalid", "無効なQRです"));
 
   const now = jstNow();
-  const [children, slotsMap, entries] = await Promise.all([
+  const [children, slotsMap, entries, rsvp] = await Promise.all([
     familyChildren(db, slot.family_id, schoolYearOf(event.date)),
     eventTimeSlots(db, [event.id]),
     familyEntries(db, event.id, slot.family_id),
+    event.requires_rsvp === 1 ? familyRsvp(db, event.id, slot.family_id) : Promise.resolve(null),
   ]);
   const result = judge({
     mode,
@@ -66,10 +67,11 @@ scan.post("/", async (c) => {
     slotId: slot.id,
     slotStatus: slot.status,
     needsCheck: slot.needs_check === 1,
-    event: { date: event.date, status: event.status, maxPerFamily: event.max_per_family, allowReentry: event.allow_reentry === 1 },
+    event: { date: event.date, status: event.status, maxPerFamily: event.max_per_family, allowReentry: event.allow_reentry === 1, requiresRsvp: event.requires_rsvp === 1 },
     timeSlots: slotsMap.get(event.id) ?? [],
     children,
     familyEntries: entries,
+    rsvp,
   });
 
   const res: ScanResponse = { ...result, slotNo: slot.needs_check === 1 ? null : slot.slot_no, pendingId: null, recorded: false };

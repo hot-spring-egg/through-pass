@@ -261,6 +261,14 @@ familyApi.post("/family/link", deviceAuth, async (c) => {
     db.prepare("UPDATE guardian_slots SET status = 'disabled' WHERE family_id = ? AND status = 'unregistered'").bind(F2),
     db.prepare("UPDATE parent_tokens SET status = 'cancelled' WHERE family_id = ? AND status IN ('open', 'requested')").bind(F2),
     db.prepare("UPDATE families SET needs_check = MAX(needs_check, (SELECT needs_check FROM families WHERE id = ?)) WHERE id = ?").bind(F2, F1),
+    // 事前申込：受け入れる側に回答がない行事だけ、下の子の家族の回答を引き継ぐ
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO rsvps (event_id, family_id, attending, people, updated_at, updated_by_slot)
+           SELECT event_id, ?, attending, people, updated_at, updated_by_slot FROM rsvps WHERE family_id = ?`,
+      )
+      .bind(F1, F2),
+    db.prepare("DELETE FROM rsvps WHERE family_id = ?").bind(F2),
     db.prepare("INSERT INTO family_links (into_family_id, absorbed_family_id, child_ids, moved_slot_ids, linked_at, linked_by_slot) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(F1, F2, JSON.stringify(kids.map((k) => k.id)), JSON.stringify(target.activeSlots.map((s) => s.id)), now, slot.id),
   );

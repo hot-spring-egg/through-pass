@@ -75,3 +75,5 @@ video.scanner { width: 100%; max-height: 50vh; background: #000; border-radius: 
 .timeline .tl-track { position: relative; flex: 1; height: 18px; background: #f1f3f6; border-radius: 4px; }
 .timeline .tl-bar { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: #9cc0f0; }
 .timeline .tl-bar.late { background: #f3d38a; }
+.rsvp { border-top: 1px solid #e3e6ea; margin-top: 8px; padding-top: 8px; }
+.card > .rsvp:first-child { border-top: 0; margin-top: 0; padding-top: 0; }

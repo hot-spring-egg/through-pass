@@ -16,10 +16,11 @@ function base(over: Partial<JudgeInput> = {}): JudgeInput {
     slotId: "s_me",
     slotStatus: "active",
     needsCheck: false,
-    event: { date: "2027-06-10", status: "published", maxPerFamily: null, allowReentry: true },
+    event: { date: "2027-06-10", status: "published", maxPerFamily: null, allowReentry: true, requiresRsvp: false },
     timeSlots: slotsByGrade,
     children: [{ grade: 1, class: "2", number: 5 }],
     familyEntries: [],
+    rsvp: null,
     ...over,
   };
 }
@@ -117,5 +118,34 @@ describe("judge", () => {
     expect(judge(base({ mode: "exit" })).codes).toEqual(["no_entry"]);
     const entered = [{ slotId: "s_me", enteredAt: "2027-06-10T00:05:00.000Z", exitedAt: null }];
     expect(judge(base({ mode: "exit", familyEntries: entered })).level).toBe("ok");
+  });
+
+  describe("事前申込", () => {
+    const ev = { date: "2027-06-10", status: "published" as const, maxPerFamily: 2, allowReentry: true, requiresRsvp: true };
+    it("申込がなければ職員判断", () => {
+      const r = judge(base({ event: ev }));
+      expect(r.level).toBe("warn");
+      expect(r.codes).toEqual(["no_rsvp"]);
+    });
+    it("「参加しない」の申込も職員判断", () => {
+      expect(judge(base({ event: ev, rsvp: { attending: false, people: null } })).codes).toEqual(["rsvp_declined"]);
+    });
+    it("参加の申込があれば入校可", () => {
+      expect(judge(base({ event: ev, rsvp: { attending: true, people: 2 } })).level).toBe("ok");
+    });
+    it("申込の人数がすでに校内にいれば職員判断", () => {
+      const r = judge(
+        base({
+          event: ev,
+          rsvp: { attending: true, people: 1 },
+          familyEntries: [{ slotId: "s_other", enteredAt: "2027-06-10T00:05:00Z", exitedAt: null }],
+        }),
+      );
+      expect(r.level).toBe("warn");
+      expect(r.codes).toEqual(["rsvp_people"]);
+    });
+    it("申込が不要な行事では申込を見ない", () => {
+      expect(judge(base({ rsvp: { attending: false, people: null } })).level).toBe("ok");
+    });
   });
 });

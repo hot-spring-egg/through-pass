@@ -3,10 +3,10 @@ import { createMiddleware } from "hono/factory";
 import { sha256Hex } from "../shared/b64";
 import { familyWindows } from "../shared/judge";
 import { childLabel, sortChildren } from "../shared/labels";
-import { jstNow, schoolYearOf } from "../shared/time";
+import { jstNow, jstStamp, schoolYearOf } from "../shared/time";
 import { API_AUTH_SCHEME, API_MAX_SKEW_SEC, apiMessage, isPublicP256Jwk, verifyMessage } from "../shared/token";
 import { fail, nowIso, readJson, type AppEnv } from "./common";
-import { eventTimeSlots, familyChildren, type EventRow } from "./family";
+import { eventTimeSlots, familyChildren, familyRsvp, type EventRow } from "./family";
 
 // 保護者アプリのAPI
 
@@ -93,19 +93,37 @@ parent.get("/me", deviceAuth, async (c) => {
   const db = c.env.DB;
   const now = jstNow();
   const children = await familyChildren(db, slot.family_id, schoolYearOf(now.date));
-  const until = new Date(Date.now() + 60 * 86400_000 + 9 * 3600_000).toISOString().slice(0, 10);
+  // 事前申込のある行事は早めに案内できるよう、少し先まで出す
+  const until = new Date(Date.now() + 90 * 86400_000 + 9 * 3600_000).toISOString().slice(0, 10);
   const { results: events } = await db
     .prepare("SELECT * FROM events WHERE status = 'published' AND date >= ? AND date <= ? ORDER BY date, name")
     .bind(now.date, until)
     .all<EventRow>();
   const slotsByEvent = await eventTimeSlots(db, events.map((e) => e.id));
+  const { results: answers } = await db
+    .prepare("SELECT event_id, attending, people FROM rsvps WHERE family_id = ?")
+    .bind(slot.family_id)
+    .all<{ event_id: string; attending: number; people: number | null }>();
+  const answerOf = new Map(answers.map((a) => [a.event_id, a]));
+  const stamp = jstStamp(now);
   const list = [];
   for (const e of events) {
     // 今日以外の行事は、時刻の判定を使わず時間枠だけ表示する
     const windows = familyWindows(children, slotsByEvent.get(e.id) ?? [], e.date === now.date ? now.minutes : -1);
     if (windows.length === 0) continue; // 対象外
     const showQr = e.date === now.date && windows.some((w) => w.state === "open" || w.state === "late");
-    list.push({ id: e.id, name: e.name, date: e.date, today: e.date === now.date, showQr, windows });
+    let rsvp = null;
+    if (e.requires_rsvp === 1 && e.rsvp_deadline) {
+      const a = answerOf.get(e.id);
+      rsvp = {
+        deadline: e.rsvp_deadline,
+        open: stamp < e.rsvp_deadline,
+        maxPeople: e.max_per_family ?? 6,
+        attending: a ? a.attending === 1 : null,
+        people: a?.people ?? null,
+      };
+    }
+    list.push({ id: e.id, name: e.name, date: e.date, today: e.date === now.date, showQr, windows, rsvp });
   }
   return c.json({
     school: c.env.SCHOOL_NAME,
@@ -115,4 +133,34 @@ parent.get("/me", deviceAuth, async (c) => {
     events: list,
     serverTime: Math.floor(Date.now() / 1000),
   });
+});
+
+/** 事前申込（参加する／しない）。家族ごとに1件で、締切までは家族のどのスマホからでも変更できる */
+parent.post("/rsvp", deviceAuth, async (c) => {
+  const slot = c.get("slot");
+  const body = c.get("body");
+  const db = c.env.DB;
+  if (typeof body.eventId !== "string" || typeof body.attending !== "boolean") fail(400, "bad_request", "eventId と attending が必要です");
+  const e = await db.prepare("SELECT * FROM events WHERE id = ?").bind(body.eventId).first<EventRow>();
+  if (!e || e.status !== "published" || e.requires_rsvp !== 1 || !e.rsvp_deadline) fail(404, "not_found", "申込を受け付けている行事が見つかりません");
+  const now = jstNow();
+  if (jstStamp(now) >= e.rsvp_deadline) fail(409, "rsvp_closed", "申込の締切を過ぎています。変更が必要な場合は学校に連絡してください");
+  const children = await familyChildren(db, slot.family_id, schoolYearOf(e.date));
+  const windows = familyWindows(children, (await eventTimeSlots(db, [e.id])).get(e.id) ?? [], -1);
+  if (windows.length === 0) fail(403, "not_target", "この行事の対象ではありません");
+  let people: number | null = null;
+  if (body.attending) {
+    const max = e.max_per_family ?? 6;
+    people = Number(body.people ?? 1);
+    if (!Number.isInteger(people) || people < 1 || people > max) fail(400, "bad_people", `人数は1〜${max}人で選んでください`);
+  }
+  await db
+    .prepare(
+      `INSERT INTO rsvps (event_id, family_id, attending, people, updated_at, updated_by_slot) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (event_id, family_id) DO UPDATE SET attending = excluded.attending, people = excluded.people,
+         updated_at = excluded.updated_at, updated_by_slot = excluded.updated_by_slot`,
+    )
+    .bind(e.id, slot.family_id, body.attending ? 1 : 0, people, nowIso(), slot.id)
+    .run();
+  return c.json({ ok: true, rsvp: await familyRsvp(db, e.id, slot.family_id) });
 });

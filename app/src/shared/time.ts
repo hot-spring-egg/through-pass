@@ -44,3 +44,34 @@ export function isoToJstHhmm(iso: string): string {
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
+
+/** 日本時間の日時「YYYY-MM-DDTHH:MM」（申込の締切などに使う。文字列のまま大小を比べられる） */
+export function jstStamp(n: JstNow = jstNow()): string {
+  return `${n.date}T${n.hhmm}`;
+}
+
+export function isJstStamp(v: unknown): v is string {
+  if (typeof v !== "string") return false;
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(v);
+  return !!m && !Number.isNaN(Date.parse(m[1])) && isHhmm(m[2]);
+}
+
+/** 申込の締切の初期値：行事の3日前の17:00 */
+export function defaultRsvpDeadline(eventDate: string): string {
+  const d = new Date(`${eventDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 3);
+  return `${d.toISOString().slice(0, 10)}T17:00`;
+}
+
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** 「6月7日（月）」 */
+export function formatJpDate(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${WEEKDAYS[d.getUTCDay()]}）`;
+}
+
+/** 「6月7日（月）17:00」 */
+export function formatJstStamp(stamp: string): string {
+  return `${formatJpDate(stamp.slice(0, 10))}${stamp.slice(11, 16)}`;
+}
