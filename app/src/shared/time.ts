@@ -75,3 +75,11 @@ export function formatJpDate(date: string): string {
 export function formatJstStamp(stamp: string): string {
   return `${formatJpDate(stamp.slice(0, 10))}${stamp.slice(11, 16)}`;
 }
+
+/**
+ * 入校記録の保存期間（設計書 10章）：年度末から years 年たった年度の記録を消す。
+ * この日より前の行事の記録が対象（例：今日が2027年4月1日、1年 → 2026-04-01 より前＝2025年度以前）
+ */
+export function retentionCutoff(today: string, years: number): string {
+  return `${schoolYearOf(today) - years}-04-01`;
+}

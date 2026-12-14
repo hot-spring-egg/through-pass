@@ -8,7 +8,7 @@ import {
   signMessage,
   verifyMessage,
 } from "../src/shared/token";
-import { schoolYearOf, jstNow } from "../src/shared/time";
+import { schoolYearOf, jstNow, retentionCutoff } from "../src/shared/time";
 
 describe("pass token", () => {
   it("署名して、検証できる", async () => {
@@ -43,5 +43,16 @@ describe("time", () => {
   });
   it("日本時間に変換する", () => {
     expect(jstNow(new Date("2027-04-01T15:30:00Z"))).toEqual({ date: "2027-04-02", minutes: 30, hhmm: "00:30" });
+  });
+});
+
+describe("retention", () => {
+  it("年度末から N 年たった年度の記録が対象", () => {
+    // 2026年度の途中：1年 → 2025-04-01 より前（2024年度以前）
+    expect(retentionCutoff("2026-12-14", 1)).toBe("2025-04-01");
+    // 2025年度の記録（年度末 2026-03-31）は、1年後の 2027-03-31 まで残り、2027-04-01 から対象
+    expect(retentionCutoff("2027-03-31", 1)).toBe("2025-04-01");
+    expect(retentionCutoff("2027-04-01", 1)).toBe("2026-04-01");
+    expect(retentionCutoff("2027-04-01", 3)).toBe("2024-04-01");
   });
 });

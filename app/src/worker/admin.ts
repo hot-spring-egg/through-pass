@@ -9,6 +9,7 @@ import { eventTimeSlots, type EventRow } from "./family";
 import { parseCsv, type Csv } from "./csv";
 import { cardsAdmin } from "./cards";
 import { exceptionsAdmin } from "./exceptions";
+import { retentionAdmin } from "./retention";
 import { yearAdmin } from "./renewal";
 import { eventStats } from "./scan";
 import { INVITE_MINUTES, requireFresh, requireStaff, validLabel } from "./staff-auth";
@@ -631,3 +632,4 @@ admin.get("/audit", async (c) => {
 admin.route("/", yearAdmin);
 admin.route("/", cardsAdmin);
 admin.route("/", exceptionsAdmin);
+admin.route("/", retentionAdmin);

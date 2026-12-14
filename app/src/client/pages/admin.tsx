@@ -920,6 +920,8 @@ const ACTION: Record<string, string> = {
   "family.unlink": "兄弟姉妹の結びつけ解除",
   "cards.issue": "登録カードの発行",
   "paper.issue": "紙のQRの発行",
+  "retention.purge": "保存期間を過ぎた入校記録の削除（自動）",
+  "settings.retention": "入校記録の保存期間の変更",
   "entry.manual": "手動の入退校記録",
   "cards.reissue": "登録カードの再発行",
   "renewal.apply": "年度更新の確定",
@@ -936,6 +938,64 @@ const ACTION: Record<string, string> = {
   "push.plan": "通知の送信（自動）",
 };
 
+const ymdJp = (d: string) => {
+  const [y, m, day] = d.split("-").map(Number);
+  return `${y}年${m}月${day}日`;
+};
+
+/** データの保持（設計書 10章）：入校記録の保存期間 */
+function RetentionSetting() {
+  const [r, setR] = useState<{ years: number; cutoff: string; oldest: string | null } | null>(null);
+  const [years, setYears] = useState(1);
+  const [saved, setSaved] = useState(false);
+  const { error, busy, run } = useAsync();
+  const load = () =>
+    api<{ years: number; cutoff: string; oldest: string | null }>("/api/admin/settings/retention")
+      .then((x) => {
+        setR(x);
+        setYears(x.years);
+      })
+      .catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  if (!r) return null;
+  const save = () =>
+    run(async () => {
+      await critical(() => api("/api/admin/settings/retention", { method: "PUT", body: { years } }));
+      setSaved(true);
+      await load();
+    });
+  return (
+    <div class="card" data-testid="retention">
+      <h3 style="margin-top:0">入校記録の保存期間</h3>
+      <p class="small">
+        入校記録（と、その行事の事前申込・紙のQR）は、年度末から決めた年数がたつと自動で削除します。行事の名前と日付は残ります。
+        {"\n"}今の設定では、<strong>{ymdJp(r.cutoff)}より前</strong>の行事の記録を削除します。
+        {r.oldest ? `（残っている最も古い記録：${ymdJp(r.oldest)}）` : "（入校記録はまだありません）"}
+      </p>
+      <div class="row">
+        <label>
+          年度末から{" "}
+          <select name="retentionYears" value={years} onChange={(e) => setYears(Number((e.target as HTMLSelectElement).value))}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}年
+              </option>
+            ))}
+          </select>{" "}
+          残す
+        </label>
+        <button class="secondary" disabled={busy || years === r.years} onClick={save}>
+          変更する
+        </button>
+        {saved && <span class="small">変更しました</span>}
+      </div>
+      {error && <div class="notice ng">{error}</div>}
+    </div>
+  );
+}
+
 function AuditTab() {
   const [log, setLog] = useState<{ at: string; staff_label: string | null; action: string; detail: string }[]>([]);
   useEffect(() => {
@@ -943,6 +1003,7 @@ function AuditTab() {
   }, []);
   return (
     <>
+      <RetentionSetting />
       <h2>操作ログ</h2>
       <table>
         <thead>

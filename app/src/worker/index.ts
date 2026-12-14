@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { admin } from "./admin";
+import { purgeExpired } from "./retention";
 import type { AppEnv, Env } from "./common";
 import { familyApi } from "./family-api";
 import { parent } from "./parent";
@@ -45,6 +46,7 @@ export default {
         await finalizeDueRenewals(env.DB);
         await planToday(env);
         await drainQueue(env);
+        await purgeExpired(env);
       })(),
     );
   },
