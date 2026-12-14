@@ -8,11 +8,15 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { fromB64url, randomB64url, randomId, sha256Hex, toB64url } from "../shared/b64";
+import { jstNow } from "../shared/time";
 import { addMinutesIso, audit, fail, nowIso, readJson, safeEqual, type AppEnv, type Ctx, type Role, type StaffCtx } from "./common";
 
 // 職員のパスキー認証（設計書 12.2）
 
 export const SESSION_COOKIE = "tp_staff";
+/** ログインに使った端末を見分けるための値（ランダム。端末の情報は使わない） */
+export const DEVICE_COOKIE = "tp_device";
+const DEVICE_DAYS = 400;
 const IDLE_MINUTES = 30;
 const MAX_SESSION_HOURS = 12;
 export const FRESH_MINUTES = 5;
@@ -35,7 +39,7 @@ async function startSession(c: Ctx, staffId: string): Promise<void> {
     .run();
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: new URL(c.req.url).protocol === "https:" || new URL(c.req.url).hostname === "localhost",
+    secure: secureCookie(c),
     sameSite: "Strict",
     path: "/",
     maxAge: MAX_SESSION_HOURS * 3600,
@@ -48,11 +52,21 @@ async function loadSession(c: Ctx): Promise<StaffCtx | null> {
   const hash = await sha256Hex(token);
   const row = await c.env.DB
     .prepare(
-      `SELECT s.id_hash, s.created_at, s.last_seen_at, s.authenticated_at, st.id, st.label, st.role, st.status
+      `SELECT s.id_hash, s.created_at, s.last_seen_at, s.authenticated_at, st.id, st.label, st.role, st.status, st.event_days_only
          FROM sessions s JOIN staff st ON st.id = s.staff_id WHERE s.id_hash = ?`,
     )
     .bind(hash)
-    .first<{ id_hash: string; created_at: string; last_seen_at: string; authenticated_at: string; id: string; label: string; role: Role; status: string }>();
+    .first<{
+      id_hash: string;
+      created_at: string;
+      last_seen_at: string;
+      authenticated_at: string;
+      id: string;
+      label: string;
+      role: Role;
+      status: string;
+      event_days_only: number;
+    }>();
   if (!row) return null;
   const now = Date.now();
   const idle = now - Date.parse(row.last_seen_at) > IDLE_MINUTES * 60_000;
@@ -64,7 +78,67 @@ async function loadSession(c: Ctx): Promise<StaffCtx | null> {
   if (now - Date.parse(row.last_seen_at) > 30_000) {
     await c.env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?").bind(nowIso(), hash).run();
   }
-  return { id: row.id, label: row.label, role: row.role, sessionHash: hash, authenticatedAt: row.authenticated_at };
+  return {
+    id: row.id,
+    label: row.label,
+    role: row.role,
+    sessionHash: hash,
+    authenticatedAt: row.authenticated_at,
+    eventDaysOnly: row.role === "reception" && row.event_days_only === 1,
+  };
+}
+
+/** 行事のある日だけ使える受付アカウント：今日、公開中の行事があるか */
+async function checkEventDay(c: Ctx, eventDaysOnly: boolean | undefined): Promise<void> {
+  if (!eventDaysOnly) return;
+  const ev = await c.env.DB.prepare("SELECT 1 FROM events WHERE status = 'published' AND date = ? LIMIT 1").bind(jstNow().date).first();
+  if (!ev) fail(403, "not_event_day", "このアカウントは行事のある日だけ使えます。今日は公開中の行事がありません");
+}
+
+// ---------------------------------------------------------------- 端末とお知らせ
+
+function secureCookie(c: Ctx): boolean {
+  const u = new URL(c.req.url);
+  return u.protocol === "https:" || u.hostname === "localhost";
+}
+
+/** 管理者の画面に出すお知らせ。同じ種類・同じアカウントの未確認のお知らせが1時間以内にあれば、回数を増やす */
+async function raiseAlert(c: Ctx, kind: "new_device" | "login_failed" | "login_unknown", staffId: string | null, label: string | null): Promise<void> {
+  const db = c.env.DB;
+  const since = new Date(Date.now() - 3600_000).toISOString();
+  if (kind !== "new_device") {
+    const r = await db
+      .prepare("UPDATE security_alerts SET count = count + 1, last_at = ? WHERE kind = ? AND staff_id IS ? AND ack_at IS NULL AND last_at >= ?")
+      .bind(nowIso(), kind, staffId, since)
+      .run();
+    if (r.meta.changes > 0) return;
+  }
+  await db.prepare("INSERT INTO security_alerts (kind, staff_id, staff_label) VALUES (?, ?, ?)").bind(kind, staffId, label).run();
+}
+
+/**
+ * この端末を覚える。ログインのときは、知らない端末ならお知らせを出す
+ * （前に覚えた端末が1つもないアカウントは、最初の端末として覚えるだけ）
+ */
+async function rememberDevice(c: Ctx, staffId: string, label: string, alertIfNew: boolean): Promise<boolean> {
+  const db = c.env.DB;
+  let token = getCookie(c, DEVICE_COOKIE);
+  if (!token || !/^[A-Za-z0-9_-]{32,64}$/.test(token)) {
+    token = randomB64url(32);
+    setCookie(c, DEVICE_COOKIE, token, { httpOnly: true, secure: secureCookie(c), sameSite: "Strict", path: "/", maxAge: DEVICE_DAYS * 86400 });
+  }
+  const hash = await sha256Hex(token);
+  const now = nowIso();
+  const known = await db.prepare("SELECT 1 FROM staff_devices WHERE staff_id = ? AND device_hash = ?").bind(staffId, hash).first();
+  if (known) {
+    await db.prepare("UPDATE staff_devices SET last_seen = ? WHERE staff_id = ? AND device_hash = ?").bind(now, staffId, hash).run();
+    return false;
+  }
+  const any = await db.prepare("SELECT 1 FROM staff_devices WHERE staff_id = ? LIMIT 1").bind(staffId).first();
+  await db.prepare("INSERT INTO staff_devices (staff_id, device_hash, first_seen, last_seen) VALUES (?, ?, ?, ?)").bind(staffId, hash, now, now).run();
+  if (!alertIfNew || !any) return false;
+  await raiseAlert(c, "new_device", staffId, label);
+  return true;
 }
 
 /** 状態を変える職員APIは、同じオリジンからの呼び出しだけを受け付ける */
@@ -80,6 +154,7 @@ export function requireStaff(roles: Role[]) {
     const staff = await loadSession(c);
     if (!staff) fail(401, "login_required", "ログインしてください");
     if (!roles.includes(staff.role)) fail(403, "forbidden", "この操作を行う権限がありません");
+    await checkEventDay(c, staff.eventDaysOnly);
     c.set("staff", staff);
     await next();
   });
@@ -151,11 +226,17 @@ async function verifyRegistration(c: Ctx, challenge: string, response: unknown) 
   }
 }
 
-async function createStaff(c: Ctx, label: string, role: Role, cred: { id: string; publicKey: Uint8Array; counter: number; transports?: string[] }) {
+async function createStaff(
+  c: Ctx,
+  label: string,
+  role: Role,
+  cred: { id: string; publicKey: Uint8Array; counter: number; transports?: string[] },
+  eventDaysOnly = false,
+) {
   const id = randomId("st_");
   const db = c.env.DB;
   await db.batch([
-    db.prepare("INSERT INTO staff (id, label, role) VALUES (?, ?, ?)").bind(id, label, role),
+    db.prepare("INSERT INTO staff (id, label, role, event_days_only) VALUES (?, ?, ?, ?)").bind(id, label, role, role === "reception" && eventDaysOnly ? 1 : 0),
     db.prepare("INSERT INTO staff_credentials (id, staff_id, public_key, counter, transports) VALUES (?, ?, ?, ?, ?)")
       .bind(cred.id, id, toB64url(cred.publicKey), cred.counter, JSON.stringify(cred.transports ?? [])),
   ]);
@@ -198,6 +279,7 @@ staffAuth.post("/setup/verify", async (c) => {
   if ((row?.n ?? 0) > 0) fail(409, "already_setup", "初期設定は完了しています");
   const id = await createStaff(c, String(data.label), "sysadmin", cred);
   await startSession(c, id);
+  await rememberDevice(c, id, String(data.label), false);
   c.set("staff", { id, label: String(data.label), role: "sysadmin", sessionHash: "", authenticatedAt: nowIso() });
   await audit(c, "staff.setup", { label: data.label });
   return c.json({ ok: true, role: "sysadmin" });
@@ -222,14 +304,15 @@ staffAuth.post("/invite/verify", async (c) => {
   const cred = await verifyRegistration(c, challenge, body.response);
   const db = c.env.DB;
   const inv = await db
-    .prepare("UPDATE staff_invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at >= ? RETURNING role, label, created_by")
+    .prepare("UPDATE staff_invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at >= ? RETURNING role, label, created_by, event_days_only")
     .bind(nowIso(), String(data.inviteHash), nowIso())
-    .first<{ role: Role; label: string; created_by: string | null }>();
+    .first<{ role: Role; label: string; created_by: string | null; event_days_only: number }>();
   if (!inv) fail(410, "invite_invalid", "この招待は使えません（期限切れ、または使用済み）");
   const taken = await db.prepare("SELECT 1 FROM staff WHERE label = ?").bind(inv.label).first();
   if (taken) fail(409, "label_taken", "同じ名前のアカウントがすでにあります");
-  const id = await createStaff(c, inv.label, inv.role, cred);
+  const id = await createStaff(c, inv.label, inv.role, cred, inv.event_days_only === 1);
   await startSession(c, id);
+  await rememberDevice(c, id, inv.label, false);
   c.set("staff", { id, label: inv.label, role: inv.role, sessionHash: "", authenticatedAt: nowIso() });
   await audit(c, "staff.invite_accepted", { label: inv.label, role: inv.role });
   return c.json({ ok: true, role: inv.role });
@@ -243,13 +326,24 @@ async function verifyAssertion(c: Ctx, challenge: string, response: unknown, onl
   const db = c.env.DB;
   const cred = await db
     .prepare(
-      `SELECT c.id, c.public_key, c.counter, c.transports, s.id AS staff_id, s.label, s.role, s.status
+      `SELECT c.id, c.public_key, c.counter, c.transports, s.id AS staff_id, s.label, s.role, s.status, s.event_days_only
          FROM staff_credentials c JOIN staff s ON s.id = c.staff_id WHERE c.id = ?`,
     )
     .bind(resp.id)
-    .first<{ id: string; public_key: string; counter: number; transports: string; staff_id: string; label: string; role: Role; status: string }>();
+    .first<{
+      id: string;
+      public_key: string;
+      counter: number;
+      transports: string;
+      staff_id: string;
+      label: string;
+      role: Role;
+      status: string;
+      event_days_only: number;
+    }>();
   if (!cred) {
     await audit(c, "staff.login_failed", { reason: "unknown_credential" });
+    await raiseAlert(c, "login_unknown", null, null);
     fail(401, "login_failed", "このパスキーは登録されていません");
   }
   if (cred.status !== "active") fail(403, "suspended", "このアカウントは停止されています");
@@ -274,10 +368,11 @@ async function verifyAssertion(c: Ctx, challenge: string, response: unknown, onl
   if (!verified) {
     c.set("staff", { id: cred.staff_id, label: cred.label, role: cred.role, sessionHash: "", authenticatedAt: "" });
     await audit(c, "staff.login_failed", { reason: "verification_failed" });
+    await raiseAlert(c, "login_failed", cred.staff_id, cred.label);
     fail(401, "login_failed", "本人確認に失敗しました");
   }
   await db.prepare("UPDATE staff_credentials SET counter = ?, last_used_at = ? WHERE id = ?").bind(newCounter, nowIso(), cred.id).run();
-  return { staffId: cred.staff_id, label: cred.label, role: cred.role };
+  return { staffId: cred.staff_id, label: cred.label, role: cred.role, eventDaysOnly: cred.role === "reception" && cred.event_days_only === 1 };
 }
 
 staffAuth.post("/login/options", async (c) => {
@@ -289,9 +384,11 @@ staffAuth.post("/login/verify", async (c) => {
   const body = await readJson<{ challengeId?: unknown; response?: unknown }>(c);
   const { challenge } = await takeChallenge(c, body.challengeId, "login");
   const who = await verifyAssertion(c, challenge, body.response);
+  await checkEventDay(c, who.eventDaysOnly);
   await startSession(c, who.staffId);
   c.set("staff", { id: who.staffId, label: who.label, role: who.role, sessionHash: "", authenticatedAt: nowIso() });
-  await audit(c, "staff.login");
+  const isNew = await rememberDevice(c, who.staffId, who.label, true);
+  await audit(c, isNew ? "staff.login_new_device" : "staff.login");
   return c.json({ ok: true, role: who.role, label: who.label });
 });
 

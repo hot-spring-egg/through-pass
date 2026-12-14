@@ -122,3 +122,14 @@ video.scanner { width: 100%; max-height: 50vh; background: #000; border-radius: 
   background: #b45309;
   color: #fff;
 }
+
+/* 文字だけのボタン */
+button.link {
+  background: none;
+  border: none;
+  color: #1d4ed8;
+  text-decoration: underline;
+  padding: 0 4px;
+  min-height: 0;
+  cursor: pointer;
+}

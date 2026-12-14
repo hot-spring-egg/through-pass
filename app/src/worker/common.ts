@@ -14,7 +14,7 @@ export type Env = {
 };
 
 export type Role = "sysadmin" | "admin" | "reception";
-export type StaffCtx = { id: string; label: string; role: Role; sessionHash: string; authenticatedAt: string };
+export type StaffCtx = { id: string; label: string; role: Role; sessionHash: string; authenticatedAt: string; eventDaysOnly?: boolean };
 
 export type AppEnv = { Bindings: Env; Variables: { staff: StaffCtx } };
 export type Ctx = Context<AppEnv>;

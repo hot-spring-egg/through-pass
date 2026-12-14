@@ -756,7 +756,15 @@ function ImportTab() {
 
 // ---------------------------------------------------------------- 職員
 
-type StaffRow = { id: string; label: string; role: Role; status: "active" | "suspended"; created_at: string; last_login: string | null };
+type StaffRow = {
+  id: string;
+  label: string;
+  role: Role;
+  status: "active" | "suspended";
+  created_at: string;
+  last_login: string | null;
+  event_days_only: number;
+};
 const ROLE: Record<Role, string> = { sysadmin: "システム管理者", admin: "管理者", reception: "受付" };
 
 function StaffTab({ me }: { me: Me }) {
@@ -764,6 +772,7 @@ function StaffTab({ me }: { me: Me }) {
   const [role, setRole] = useState<Role>("reception");
   const [label, setLabel] = useState("");
   const [invite, setInvite] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [eventDaysOnly, setEventDaysOnly] = useState(true);
   const { error, busy, run } = useAsync();
   const load = () => run(async () => setList((await api<{ staff: StaffRow[] }>("/api/admin/staff")).staff));
   useEffect(() => {
@@ -771,7 +780,7 @@ function StaffTab({ me }: { me: Me }) {
   }, []);
 
   async function create() {
-    const r = await run(() => critical(() => api<{ url: string; expiresAt: string }>("/api/admin/staff/invites", { body: { role, label } })));
+    const r = await run(() => critical(() => api<{ url: string; expiresAt: string }>("/api/admin/staff/invites", { body: { role, label, eventDaysOnly } })));
     if (r) {
       setInvite(r);
       setLabel("");
@@ -781,6 +790,8 @@ function StaffTab({ me }: { me: Me }) {
     if (!confirm(`${s.label} を${status === "suspended" ? "停止" : "再開"}しますか？`)) return;
     run(() => critical(() => api(`/api/admin/staff/${s.id}/status`, { body: { status } }))).then(load);
   };
+  const setEventDays = (s: StaffRow, on: boolean) =>
+    run(() => critical(() => api(`/api/admin/staff/${s.id}/event-days`, { body: { on } }))).then(load);
   const roles: Role[] = me.role === "sysadmin" ? ["reception", "admin", "sysadmin"] : ["reception"];
 
   return (
@@ -802,6 +813,12 @@ function StaffTab({ me }: { me: Me }) {
             招待QRを発行
           </button>
         </div>
+        {role === "reception" && (
+          <label class="small">
+            <input type="checkbox" name="eventDaysOnly" checked={eventDaysOnly} onChange={(e) => setEventDaysOnly((e.target as HTMLInputElement).checked)} />{" "}
+            行事のある日だけ使える（公開中の行事がない日は、ログインも受付もできない）
+          </label>
+        )}
         {invite && (
           <div class="center">
             <div class="qr" style="max-width:240px" dangerouslySetInnerHTML={{ __html: qrSvg(invite.url) }} />
@@ -822,6 +839,7 @@ function StaffTab({ me }: { me: Me }) {
             <th>アカウント</th>
             <th>役割</th>
             <th>状態</th>
+            <th>使える日</th>
             <th>最終ログイン</th>
             <th />
           </tr>
@@ -835,6 +853,20 @@ function StaffTab({ me }: { me: Me }) {
               </td>
               <td>{ROLE[s.role]}</td>
               <td>{s.status === "active" ? <span class="pill ok">有効</span> : <span class="pill ng">停止</span>}</td>
+              <td class="small">
+                {s.role !== "reception" ? (
+                  "—"
+                ) : (
+                  <>
+                    {s.event_days_only ? "行事の日だけ" : "いつでも"}
+                    {(me.role === "sysadmin" || me.role === "admin") && (
+                      <button class="link small" disabled={busy} onClick={() => setEventDays(s, !s.event_days_only)}>
+                        {s.event_days_only ? "いつでも使えるようにする" : "行事の日だけにする"}
+                      </button>
+                    )}
+                  </>
+                )}
+              </td>
               <td class="small">{s.last_login ? new Date(s.last_login).toLocaleString("ja-JP") : "—"}</td>
               <td>
                 {s.id !== me.id && (me.role === "sysadmin" || s.role === "reception") && (
@@ -859,6 +891,10 @@ const ACTION: Record<string, string> = {
   "staff.invite_accepted": "職員の登録",
   "staff.login": "ログイン",
   "staff.login_failed": "ログイン失敗",
+  "staff.login_new_device": "ログイン（新しい端末）",
+  "staff.event_days_on": "受付アカウントを行事の日だけに",
+  "staff.event_days_off": "受付アカウントをいつでも使えるように",
+  "security.ack": "ログインのお知らせの確認",
   "staff.suspend": "職員の停止",
   "staff.resume": "職員の再開",
   "event.create": "行事の作成",
@@ -920,6 +956,58 @@ function AuditTab() {
   );
 }
 
+// ---------------------------------------------------------------- ログインのお知らせ
+
+type Alert = { id: number; at: string; last_at: string; kind: string; staff_label: string | null; count: number; mine: boolean };
+
+function alertText(a: Alert): string {
+  const when = new Date(a.last_at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const times = a.count > 1 ? `${a.count}回、` : "";
+  if (a.kind === "new_device") return `「${a.staff_label}」が新しい端末からログインしました（${when}）`;
+  if (a.kind === "login_failed") return `「${a.staff_label}」のログインで本人確認に失敗しました（${times}最後は ${when}）`;
+  return `登録されていないパスキーでログインしようとした記録があります（${times}最後は ${when}）`;
+}
+
+/** 新しい端末からのログインやログインの失敗を、管理者の画面に出す（設計書 12.2） */
+function SecurityAlerts() {
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const load = () =>
+    api<{ alerts: Alert[] }>("/api/admin/security-alerts")
+      .then((r) => setAlerts(r.alerts))
+      .catch(() => {});
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, []);
+  if (alerts.length === 0) return null;
+  return (
+    <div class="notice warn" data-testid="security-alerts">
+      <strong>ログインのお知らせ</strong>
+      <div class="small">心当たりがない場合は、そのアカウントを「職員」で停止してください。</div>
+      {alerts.map((a) => (
+        <div key={a.id} class="row" style="margin-top:6px;align-items:center">
+          <span>{alertText(a)}</span>
+          {a.mine ? (
+            <span class="muted small">（自分のアカウントのため、ほかの管理者が確認します）</span>
+          ) : (
+            <button
+              class="secondary small"
+              onClick={() =>
+                api(`/api/admin/security-alerts/${a.id}/ack`, { body: {} })
+                  .then(load)
+                  .catch(() => {})
+              }
+            >
+              確認しました
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- 全体
 
 const TABS = [
@@ -965,6 +1053,7 @@ function Admin() {
         </button>
       </header>
       <main class="wide">
+        <SecurityAlerts />
         <div class="tabs">
           {TABS.map(([k, v]) => (
             <button key={k} class={tab === k ? "active" : ""} onClick={() => setTab(k)}>

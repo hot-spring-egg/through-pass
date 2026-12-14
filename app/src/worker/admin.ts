@@ -526,7 +526,7 @@ function canManage(actor: Role, target: Role): boolean {
 admin.get("/staff", async (c) => {
   const { results } = await c.env.DB
     .prepare(
-      `SELECT s.id, s.label, s.role, s.status, s.created_at,
+      `SELECT s.id, s.label, s.role, s.status, s.created_at, s.event_days_only,
               (SELECT MAX(last_used_at) FROM staff_credentials WHERE staff_id = s.id) AS last_login
          FROM staff s ORDER BY CASE s.role WHEN 'sysadmin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, s.label`,
     )
@@ -535,8 +535,9 @@ admin.get("/staff", async (c) => {
 });
 
 admin.post("/staff/invites", requireFresh, async (c) => {
-  const body = await readJson<{ role?: unknown; label?: unknown }>(c);
+  const body = await readJson<{ role?: unknown; label?: unknown; eventDaysOnly?: unknown }>(c);
   const role = body.role as Role;
+  const eventDaysOnly = role === "reception" && body.eventDaysOnly === true;
   if (!(role in ROLE_LABEL)) fail(400, "bad_request", "役割を選んでください");
   if (!validLabel(body.label)) fail(400, "bad_request", "アカウント名を入力してください（30文字まで）");
   const staff = c.get("staff");
@@ -546,10 +547,10 @@ admin.post("/staff/invites", requireFresh, async (c) => {
   if (await db.prepare("SELECT 1 FROM staff WHERE label = ?").bind(label).first()) fail(409, "label_taken", "同じ名前のアカウントがすでにあります");
   const token = randomB64url(24);
   const expiresAt = addMinutesIso(INVITE_MINUTES);
-  await db.prepare("INSERT INTO staff_invites (token_hash, role, label, created_by, expires_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(await sha256Hex(token), role, label, staff.id, expiresAt)
+  await db.prepare("INSERT INTO staff_invites (token_hash, role, label, created_by, expires_at, event_days_only) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(await sha256Hex(token), role, label, staff.id, expiresAt, eventDaysOnly ? 1 : 0)
     .run();
-  await audit(c, "staff.invite", { role, label });
+  await audit(c, "staff.invite", { role, label, eventDaysOnly });
   return c.json({ url: `${new URL(c.req.url).origin}/staff#invite=${token}`, expiresAt });
 });
 
@@ -568,6 +569,50 @@ admin.post("/staff/:id/status", requireFresh, async (c) => {
     db.prepare("DELETE FROM sessions WHERE staff_id = ?").bind(id),
   ]);
   await audit(c, status === "suspended" ? "staff.suspend" : "staff.resume", { label: target.label });
+  return c.json({ ok: true });
+});
+
+/** 受付アカウントを、行事のある日だけ使えるようにする／いつでも使えるようにする */
+admin.post("/staff/:id/event-days", requireFresh, async (c) => {
+  const id = c.req.param("id");
+  const body = await readJson<{ on?: unknown }>(c);
+  const on = body.on === true;
+  const actor = c.get("staff");
+  const db = c.env.DB;
+  const target = await db.prepare("SELECT role, label FROM staff WHERE id = ?").bind(id).first<{ role: Role; label: string }>();
+  if (!target) fail(404, "not_found", "アカウントが見つかりません");
+  if (target.role !== "reception") fail(400, "bad_request", "受付アカウントだけ設定できます");
+  if (!canManage(actor.role, target.role)) fail(403, "forbidden", "このアカウントを変更する権限がありません");
+  await db.prepare("UPDATE staff SET event_days_only = ? WHERE id = ?").bind(on ? 1 : 0, id).run();
+  await audit(c, on ? "staff.event_days_on" : "staff.event_days_off", { label: target.label });
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- ログインのお知らせ（設計書 12.2）
+
+/** 確認していないお知らせ（新しい端末からのログイン、ログインの失敗） */
+admin.get("/security-alerts", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, at, last_at, kind, staff_id, staff_label, count FROM security_alerts WHERE ack_at IS NULL ORDER BY id DESC LIMIT 50",
+  ).all<{ id: number; at: string; last_at: string; kind: string; staff_id: string | null; staff_label: string | null; count: number }>();
+  const me = c.get("staff");
+  // 自分のアカウントについてのお知らせは、ほかの管理者が確認する
+  return c.json({ alerts: results.map((a) => ({ ...a, mine: a.staff_id === me.id })) });
+});
+
+admin.post("/security-alerts/:id/ack", async (c) => {
+  const id = Number(c.req.param("id"));
+  const me = c.get("staff");
+  const db = c.env.DB;
+  const a = await db.prepare("SELECT kind, staff_id, staff_label FROM security_alerts WHERE id = ? AND ack_at IS NULL").bind(id).first<{
+    kind: string;
+    staff_id: string | null;
+    staff_label: string | null;
+  }>();
+  if (!a) fail(404, "not_found", "お知らせが見つかりません");
+  if (a.staff_id === me.id) fail(403, "self", "自分のアカウントのお知らせは、ほかの管理者が確認してください");
+  await db.prepare("UPDATE security_alerts SET ack_by = ?, ack_at = ? WHERE id = ?").bind(me.label, nowIso(), id).run();
+  await audit(c, "security.ack", { kind: a.kind, label: a.staff_label });
   return c.json({ ok: true });
 });
 
