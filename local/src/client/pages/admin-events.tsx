@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { GRADES } from "../../school";
-import { signPayload } from "../../shared/crypto";
+import { keyFingerprint, signPayload } from "../../shared/crypto";
 import { eventToJson, eventYear, targetLabel, validateEvent, type EventConfig, type Target, type TimeWindow } from "../../shared/event";
 import { CLASSES } from "../../shared/roster";
 import { formatJpDate, jstNow } from "../../shared/time";
@@ -171,8 +171,11 @@ function EventForm({ initial, onSave, onCancel }: { initial: AdminEvent; onSave:
   );
 }
 
-function EventToken({ ev, schoolKey, onClose }: { ev: AdminEvent; schoolKey: CryptoKey; onClose: () => void }) {
+export type Signer = { key: CryptoKey; publicKey: string };
+
+function EventToken({ ev, signer, onClose }: { ev: AdminEvent; signer: Signer; onClose: () => void }) {
   const [token, setToken] = useState("");
+  const [fingerprint, setFingerprint] = useState("");
   const [revokedCount, setRevokedCount] = useState(0);
   useEffect(() => {
     (async () => {
@@ -183,7 +186,8 @@ function EventToken({ ev, schoolKey, onClose }: { ev: AdminEvent; schoolKey: Cry
         .map(({ year, grade, class: c, number, slot, before }) => ({ year, grade, class: c, number, slot, before }));
       setRevokedCount(revoked.length);
       const cfg: EventConfig = { v: 1, id: ev.id, name: ev.name, date: ev.date, maxPerChild: ev.maxPerChild, allowReentry: ev.allowReentry, windows: ev.windows, revoked, madeAt: Math.floor(Date.now() / 1000) };
-      setToken(await signPayload(schoolKey, eventToJson(cfg)));
+      setFingerprint(await keyFingerprint(signer.publicKey));
+      setToken(await signPayload(signer.key, signer.publicKey, eventToJson(cfg)));
     })();
   }, [ev.id, ev.updatedAt]);
   if (!token) return <p class="muted">作成中…</p>;
@@ -199,6 +203,10 @@ function EventToken({ ev, schoolKey, onClose }: { ev: AdminEvent; schoolKey: Cry
       ) : (
         <div class="qr" style="max-width:420px" dangerouslySetInnerHTML={{ __html: qrSvg(token, 4) }} />
       )}
+      <div class="notice info">
+        学校の鍵の確認番号：<strong data-testid="admin-fingerprint">{fingerprint}</strong>
+        {"\n"}初めて使う受付の端末では、この番号が表示されます。同じであることを確かめてから登録してください。
+      </div>
       <p class="muted small">無効にしたカード {revokedCount}件を含みます。カードを無効にしたときは、この設定を表示し直して、受付の端末に読み込み直してください。</p>
       <div class="row">
         <button onClick={() => downloadText(`行事設定_${ev.date}_${ev.name}.txt`, token)}>ファイルに保存する</button>
@@ -214,7 +222,8 @@ function EventToken({ ev, schoolKey, onClose }: { ev: AdminEvent; schoolKey: Cry
   );
 }
 
-export function EventsTab({ schoolKey }: { schoolKey: CryptoKey | null }) {
+export function EventsTab({ signer }: { signer: Signer | null }) {
+  const schoolKey = signer?.key ?? null;
   const [events, setEvents] = useState<AdminEvent[] | null>(null);
   const [editing, setEditing] = useState<AdminEvent | null>(null);
   const [showing, setShowing] = useState<AdminEvent | null>(null);
@@ -236,7 +245,7 @@ export function EventsTab({ schoolKey }: { schoolKey: CryptoKey | null }) {
         }}
       />
     );
-  if (showing && schoolKey) return <EventToken ev={showing} schoolKey={schoolKey} onClose={() => setShowing(null)} />;
+  if (showing && signer) return <EventToken ev={showing} signer={signer} onClose={() => setShowing(null)} />;
   return (
     <>
       <button onClick={() => setEditing(newEvent())}>行事を作る</button>

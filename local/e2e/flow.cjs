@@ -25,9 +25,9 @@ function jstHHMM(offsetMin) {
 const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 let server = null;
-async function startServer(publicKey) {
+async function startServer() {
   if (server) server.kill();
-  execSync("npx vite build", { cwd: ROOT, env: { ...process.env, VITE_SCHOOL_PUBLIC_KEY: publicKey }, stdio: "pipe" });
+  execSync("npx vite build", { cwd: ROOT, stdio: "pipe" });
   server = spawn("npx", ["vite", "preview", "--port", String(PORT), "--strictPort"], { cwd: ROOT, stdio: "ignore", detached: true });
   for (let i = 0; i < 50; i++) {
     try {
@@ -105,8 +105,8 @@ async function scanResult(page, name) {
 (async () => {
   const browser = await chromium.launch();
   try {
-    // ---- 1. 学校の鍵を作る（アプリにまだ公開鍵が入っていない状態）
-    await startServer("");
+    // ---- 1. 学校の鍵を作る（学校名・公開鍵はアプリのコードに入れない）
+    await startServer();
     let ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, acceptDownloads: true });
     let admin = await ctx.newPage();
     await admin.goto(`${BASE}admin.html`);
@@ -122,14 +122,13 @@ async function scanResult(page, name) {
     const keyFile = JSON.parse(fs.readFileSync(keyPath, "utf8"));
     check(keyFile.type === "through-pass-school-key" && !JSON.stringify(keyFile).includes('"d"'), "key file is downloaded and the private key is encrypted");
     await admin.waitForSelector("text=鍵ファイル");
-    const publicKey = await admin.inputValue("input[name=publicKey]");
-    check(publicKey === keyFile.publicKey && publicKey.length === 86, "public key is shown");
-    check(await admin.isVisible("text=アプリにまだ学校の公開鍵が入っていません"), "admin explains that the public key must be put into the code");
+    const fingerprint = await admin.innerText("[data-testid=key-fingerprint]");
+    check(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(fingerprint), `key check number is shown (${fingerprint})`);
+    check(keyFile.school === "", "key file has no school name");
     await admin.screenshot({ path: `${S}/shots/admin-key-created.png`, fullPage: true });
     await ctx.close();
 
-    // ---- 2. 公開鍵を入れて公開し直す → 別のパソコンで鍵ファイルを読み込む
-    await startServer(publicKey);
+    // ---- 2. 別のパソコンで鍵ファイルを読み込む
     ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, acceptDownloads: true });
     admin = await ctx.newPage();
     await admin.goto(`${BASE}admin.html`);
@@ -141,13 +140,15 @@ async function scanResult(page, name) {
     await admin.fill("input[name=password]", PASSWORD);
     await admin.click("button:has-text('鍵を開く')");
     await admin.waitForSelector("text=開いています");
-    check(!(await admin.isVisible("text=アプリにまだ学校の公開鍵")), "key matches the public key in the app");
+    check((await admin.innerText("[data-testid=key-fingerprint]")) === fingerprint, "same key check number on the other PC");
 
     // ---- 3. 登録カード：3年1組を3人にして印刷
     await admin.click(".tabs >> text=登録カード");
     await admin.waitForSelector("input[name=count-6-4]");
     check((await admin.locator("[data-testid=class-counts] input").count()) === 24, "6 grades x 4 classes are built in");
     check((await admin.inputValue("input[name=count-6-4]")) === "40", "default is the maximum of 40");
+    await admin.fill("input[name=schoolName]", "テスト学校");
+    await admin.press("input[name=schoolName]", "Tab");
     await admin.fill("input[name=count-3-1]", "3");
     await admin.press("input[name=count-3-1]", "Tab");
     await admin.selectOption("select[name=printGrade]", "3");
@@ -156,6 +157,7 @@ async function scanResult(page, name) {
     await admin.waitForSelector("[data-testid=card-sheet]");
     check((await admin.locator("[data-testid=card-sheet]").count()) === 3, "3 pages (one per child)");
     check((await admin.locator("[data-testid=slip]").count()) === 18, "6 guardian cards per child");
+    check((await admin.locator("[data-testid=slip]").first().innerText()).includes("テスト学校"), "school name (saved only on this PC) is printed on the cards");
     await admin.screenshot({ path: `${S}/shots/cards.png`, fullPage: false });
     const pdf = `${S}/cards.pdf`;
     await admin.pdf({ path: pdf, format: "A4", printBackground: true });
@@ -183,6 +185,7 @@ async function scanResult(page, name) {
     await admin.waitForSelector("[data-testid=event-token]");
     let token = await admin.inputValue("textarea[name=eventToken]");
     check(token.startsWith("TLE1.") && (await admin.locator("[data-testid=event-token] .qr svg").count()) === 1, "event setting for reception is signed and shown as QR");
+    check((await admin.innerText("[data-testid=admin-fingerprint]")) === fingerprint, "event setting screen shows the key check number");
     await admin.screenshot({ path: `${S}/shots/event-token.png` });
 
     // ---- 5. 保護者：カードのQRを読み取る（カメラアプリから開いた想定）
@@ -217,6 +220,10 @@ async function scanResult(page, name) {
       await page.click("text=文字列を貼り付ける");
       await page.fill("textarea[name=eventToken]", token);
       await page.click("button:has-text('読み込む')");
+      await page.waitForSelector("[data-testid=trust-key]");
+      check((await page.innerText("[data-testid=fingerprint]")) === fingerprint, "first event setting asks to register the school key with the same check number");
+      await page.screenshot({ path: `${S}/shots/reception-trust.png` });
+      await page.click("text=同じなので登録する");
       await page.waitForSelector("text=読み込みました");
       return scanResult(page, "p1-entry");
     });
@@ -227,11 +234,21 @@ async function scanResult(page, name) {
       await page.click("text=行事の設定を読み込む");
       await page.click("text=文字列を貼り付ける");
       const parts = token.split(".");
-      const body = Buffer.from(parts[1], "base64url").toString().replace("授業参観", "運動会");
-      await page.fill("textarea[name=eventToken]", [parts[0], Buffer.from(body).toString("base64url"), parts[2]].join("."));
+      const body = Buffer.from(parts[2], "base64url").toString().replace("授業参観", "運動会");
+      await page.fill("textarea[name=eventToken]", [parts[0], parts[1], Buffer.from(body).toString("base64url"), parts[3]].join("."));
       await page.click("button:has-text('読み込む')");
       await page.waitForSelector("text=学校の行事設定ではありません");
       check(true, "tampered event setting is refused");
+      // 別の鍵で正しく署名した設定（偽の学校）も、登録した鍵と違うので読み込めない
+      const { subtle } = globalThis.crypto;
+      const pair = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+      const raw = Buffer.from(await subtle.exportKey("raw", pair.publicKey)).subarray(1);
+      const fakeBody = Buffer.from(body);
+      const sig = Buffer.from(await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, Buffer.concat([Buffer.from("TPL-EVENT-1"), fakeBody])));
+      await page.fill("textarea[name=eventToken]", ["TLE1", raw.toString("base64url"), fakeBody.toString("base64url"), sig.toString("base64url")].join("."));
+      await page.click("button:has-text('読み込む')");
+      await page.waitForSelector("text=違う鍵で作った設定です");
+      check(true, "event setting signed with another key is refused");
     });
 
     // 保護者2（同じ子）：1人の子につき1人まで → 要確認 → 記録する。続けて同じ画面を読むと「記録済み」
@@ -323,6 +340,7 @@ async function scanResult(page, name) {
       const [d] = await Promise.all([page.waitForEvent("download"), page.click("text=記録をCSVに書き出す")]);
       await d.saveAs(csvPath);
       await page.waitForSelector("text=書き出し済み 5件");
+      check((await page.innerText("[data-testid=stored-fingerprint]")) === fingerprint, "reception shows the registered key check number");
       await page.screenshot({ path: `${S}/shots/reception-records.png`, fullPage: true });
     });
     const csv = fs.readFileSync(csvPath, "utf8");
@@ -345,6 +363,10 @@ async function scanResult(page, name) {
     await bk.saveAs(`${S}/backup.json`);
     const backup = JSON.parse(fs.readFileSync(`${S}/backup.json`, "utf8"));
     check(backup.events.length === 1 && backup.revocations.length === 1 && backup.records.length === 5 && !JSON.stringify(backup).includes(keyFile.data), "backup has events, revocations and records but not the key");
+
+    // 公開するファイルに学校名・学校の鍵が入っていない
+    const distText = execSync(`cat ${ROOT}/dist/*.html ${ROOT}/dist/assets/* ${ROOT}/dist/*.js`).toString();
+    check(!distText.includes("テスト学校") && !distText.includes(keyFile.publicKey), "published files contain neither the school name nor the school key");
 
     console.log("ALL LOCAL E2E CHECKS PASSED");
   } finally {

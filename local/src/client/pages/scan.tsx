@@ -1,7 +1,6 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "../style.css";
-import { SCHOOL_NAME } from "../../school";
 import { certId, EVENT_PREFIX, verifyScanned, type CardInfo } from "../../shared/crypto";
 import { recordsToCsv } from "../../shared/csv";
 import { eventYear, targetLabel } from "../../shared/event";
@@ -19,10 +18,11 @@ import {
   listEvents,
   loadEventToken,
   markExported,
+  NeedsKeyTrust,
   setDeviceLabel,
   type LoadedEvent,
 } from "../lib/reception-store";
-import { schoolPublicKey } from "../lib/school-key";
+import { schoolPublicKey, setStoredSchoolKey, storedFingerprint } from "../lib/school-key";
 import { useScanner } from "../lib/scanner";
 
 // 受付の画面：通信せずに、この端末の中だけで判定して記録する。
@@ -36,18 +36,40 @@ function LoadEvent({ onLoaded, onCancel }: { onLoaded: (e: LoadedEvent, msg: str
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [camera, setCamera] = useState(false);
-  async function load(token: string) {
+  const [trust, setTrust] = useState<NeedsKeyTrust | null>(null);
+  async function load(token: string, trustKey = false) {
     setBusy(true);
     setError("");
     try {
-      const { event, status } = await loadEventToken(token);
+      const { event, status } = await loadEventToken(token, { trustKey });
+      setTrust(null);
       onLoaded(event, `「${event.config.name}」の設定を${STATUS_TEXT[status]}。`);
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof NeedsKeyTrust) setTrust(e);
+      else setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   }
+  if (trust)
+    return (
+      <div class="card" data-testid="trust-key">
+        <h2 style="margin-top:0">この端末に学校の鍵を登録します</h2>
+        <p>最初の1回だけ必要です。管理用パソコンの「受付用の設定」の画面に出ている確認番号と、同じかどうか確かめてください。</p>
+        <p class="big center" data-testid="fingerprint">
+          {trust.fingerprint}
+        </p>
+        <div class="row">
+          <button disabled={busy} onClick={() => load(trust.token, true)}>
+            同じなので登録する
+          </button>
+          <button class="secondary" onClick={() => setTrust(null)}>
+            違うのでやめる
+          </button>
+        </div>
+        <p class="muted small">違うときは登録しないでください。学校が作った設定ではない可能性があります。</p>
+      </div>
+    );
   const { videoRef, camError } = useScanner(
     (t) => {
       if (t.startsWith(`${EVENT_PREFIX}.`)) load(t);
@@ -167,6 +189,7 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState<"scan" | "manual" | "records">("scan");
   const [device, setDevice] = useState(deviceLabel());
+  const [fingerprint, setFingerprint] = useState("");
   const busy = useRef(false);
   const cfg = ev.config;
   const today = jstNow().date;
@@ -176,6 +199,7 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
   }
   useEffect(() => {
     reloadRecords();
+    storedFingerprint().then((f) => setFingerprint(f ?? ""));
   }, [ev.id]);
 
   async function save(p: Pending) {
@@ -360,6 +384,19 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
               }}
             />
           </label>
+          <p class="muted small">
+            登録した学校の鍵の確認番号：<strong data-testid="stored-fingerprint">{fingerprint}</strong>{" "}
+            <button
+              class="link"
+              onClick={() => {
+                if (!confirm("学校の鍵の登録を消しますか？（学校の鍵を作り直したときだけ使います。次に読み込む行事設定で登録し直します）")) return;
+                setStoredSchoolKey(null);
+                onSwitch();
+              }}
+            >
+              登録を消す
+            </button>
+          </p>
           <button
             class="danger"
             onClick={async () => {
@@ -386,7 +423,6 @@ function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
-  const [keyError, setKeyError] = useState("");
   const today = jstNow().date;
 
   async function reload(select?: string) {
@@ -397,7 +433,6 @@ function App() {
   useEffect(() => {
     registerServiceWorker();
     requestPersistentStorage();
-    schoolPublicKey().catch((e) => setKeyError((e as Error).message));
     reload();
   }, []);
 
@@ -405,10 +440,9 @@ function App() {
   return (
     <>
       <header class="bar">
-        <h1>来校パス 受付　{SCHOOL_NAME}</h1>
+        <h1>来校パス 受付</h1>
       </header>
       <main>
-        {keyError && <div class="notice ng">{keyError}</div>}
         {msg && <div class="notice ok">{msg}</div>}
         {events === null ? (
           <p class="muted">読み込み中…</p>

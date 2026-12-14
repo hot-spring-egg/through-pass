@@ -1,7 +1,8 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "../style.css";
-import { SCHOOL_NAME, SCHOOL_PUBLIC_KEY, GRADES } from "../../school";
+import { GRADES } from "../../school";
+import { keyFingerprint } from "../../shared/crypto";
 import { recordsToCsv, csvToRecords } from "../../shared/csv";
 import type { EntryRecord } from "../../shared/judge";
 import { createSchoolKey, MIN_PASSWORD_LENGTH, parseKeyFile, unlockKeyFile, type KeyFile } from "../../shared/keyfile";
@@ -35,7 +36,7 @@ import { EventsTab } from "./admin-events";
 const IDLE_LOCK_MS = 30 * 60 * 1000;
 
 function keyFileName(f: KeyFile) {
-  return `学校の鍵_${f.school}_${f.createdAt.slice(0, 10)}.json`;
+  return `学校の鍵_${f.createdAt.slice(0, 10)}.json`;
 }
 
 function KeyTab({ keyFile, unlocked, onKeyFile, onUnlock, onLock }: {
@@ -50,6 +51,10 @@ function KeyTab({ keyFile, unlocked, onKeyFile, onUnlock, onLock }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState(false);
+  const [fingerprint, setFingerprint] = useState("");
+  useEffect(() => {
+    if (keyFile) keyFingerprint(keyFile.publicKey).then(setFingerprint);
+  }, [keyFile?.publicKey]);
 
   async function create() {
     setError("");
@@ -57,7 +62,7 @@ function KeyTab({ keyFile, unlocked, onKeyFile, onUnlock, onLock }: {
     if (pw !== pw2) return setError("確認のパスワードが違います");
     setBusy(true);
     try {
-      const { file, privateKey } = await createSchoolKey(pw, SCHOOL_NAME);
+      const { file, privateKey } = await createSchoolKey(pw);
       await saveKeyFile(file);
       downloadText(keyFileName(file), JSON.stringify(file, null, 2), "application/json");
       setCreated(true);
@@ -86,7 +91,6 @@ function KeyTab({ keyFile, unlocked, onKeyFile, onUnlock, onLock }: {
     }
   }
 
-  const mismatch = keyFile && SCHOOL_PUBLIC_KEY && keyFile.publicKey !== SCHOOL_PUBLIC_KEY;
   return (
     <>
       {!keyFile && (
@@ -157,20 +161,12 @@ function KeyTab({ keyFile, unlocked, onKeyFile, onUnlock, onLock }: {
               学校の鍵を作り、鍵ファイル（{keyFileName(keyFile)}）を保存しました。USBメモリなど、このパソコン以外の2か所以上に保管してください。
             </div>
           )}
-          {mismatch && (
-            <div class="notice ng">
-              この鍵は、アプリに入っている学校の公開鍵と違います。このまま作ったカードや行事設定は、受付で使えません。正しい鍵ファイルを読み込んでください。
-            </div>
-          )}
-          {!SCHOOL_PUBLIC_KEY && (
-            <div class="notice warn">
-              アプリにまだ学校の公開鍵が入っていません。下の文字列を、アプリのファイル <code>src/school.ts</code> の SCHOOL_PUBLIC_KEY に入れて、公開し直してください（秘密の情報ではありません）。入れるまで、保護者のスマホと受付ではカードを確かめられません。
-            </div>
-          )}
-          <label class="field">
-            <span>学校の公開鍵</span>
-            <input readOnly name="publicKey" value={keyFile.publicKey} style="width:100%;font-family:monospace" onFocus={(e) => (e.target as HTMLInputElement).select()} />
-          </label>
+          <p>
+            確認番号：<strong class="big" data-testid="key-fingerprint">{fingerprint}</strong>
+          </p>
+          <p class="muted small">
+            受付の端末は、最初に行事設定を読み込んだときに学校の鍵を登録します。そのとき端末に出る確認番号が、この番号と同じか確かめてください。学校の鍵や学校名は、アプリのコードやインターネット上には置きません。
+          </p>
           <p class="muted small">作った日：{keyFile.createdAt.slice(0, 10)}</p>
           <div class="row">
             {unlocked && (
@@ -488,7 +484,7 @@ function App() {
   const [keyFile, setKeyFile] = useState<KeyFile | null | undefined>(undefined);
   const [schoolKey, setSchoolKey] = useState<CryptoKey | null>(null);
   const [tab, setTab] = useState<Tab>("key");
-  const [printing, setPrinting] = useState<ChildCards[] | null>(null);
+  const [printing, setPrinting] = useState<{ cards: ChildCards[]; schoolName: string } | null>(null);
   const [purged, setPurged] = useState(0);
   const lastActive = useRef(Date.now());
 
@@ -510,12 +506,12 @@ function App() {
     return () => clearInterval(t);
   }, []);
 
-  if (printing) return <CardSheets children={printing} onClose={() => setPrinting(null)} />;
+  if (printing) return <CardSheets children={printing.cards} schoolName={printing.schoolName} onClose={() => setPrinting(null)} />;
 
   return (
     <>
       <header class="bar">
-        <h1>来校パス 管理　{SCHOOL_NAME}</h1>
+        <h1>来校パス 管理</h1>
         {schoolKey ? <span class="pill ok">鍵を開いています</span> : <span class="pill">鍵は閉じています</span>}
         <a href="./scan.html" class="small">
           受付の画面
@@ -539,9 +535,9 @@ function App() {
           ) : tab === "key" ? (
             <KeyTab keyFile={keyFile} unlocked={!!schoolKey} onKeyFile={setKeyFile} onUnlock={setSchoolKey} onLock={() => setSchoolKey(null)} />
           ) : tab === "cards" ? (
-            <CardsTab schoolKey={schoolKey} onPrint={setPrinting} />
+            <CardsTab schoolKey={schoolKey} onPrint={(cards, schoolName) => setPrinting({ cards, schoolName })} />
           ) : tab === "events" ? (
-            <EventsTab schoolKey={schoolKey} />
+            <EventsTab signer={schoolKey && keyFile ? { key: schoolKey, publicKey: keyFile.publicKey } : null} />
           ) : tab === "revocations" ? (
             <RevocationsTab />
           ) : tab === "records" ? (

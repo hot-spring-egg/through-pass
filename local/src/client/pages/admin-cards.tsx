@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { SCHOOL_NAME, GRADES, MAX_NUMBER, GUARDIANS_PER_CHILD } from "../../school";
+import { GRADES, MAX_NUMBER, GUARDIANS_PER_CHILD } from "../../school";
 import { cardUrl, issueCard } from "../../shared/crypto";
 import { cardLastDay } from "../../shared/judge";
 import { CLASSES, GUARDIAN_SLOTS, classLabel, classSeats, isSeat, seatLabel, type Seat } from "../../shared/roster";
@@ -23,7 +23,7 @@ function NotesList() {
   );
 }
 
-export function CardSheets({ children, onClose }: { children: ChildCards[]; onClose: () => void }) {
+export function CardSheets({ children, schoolName, onClose }: { children: ChildCards[]; schoolName: string; onClose: () => void }) {
   const base = appBase();
   return (
     <div class="card-print">
@@ -53,7 +53,7 @@ export function CardSheets({ children, onClose }: { children: ChildCards[]; onCl
               <div class="reg-card" key={s.slot} data-testid="slip" data-seat={seatLabel(c.seat)} data-slot={s.slot}>
                 <div class="reg-head">
                   <span>来校パス 登録カード</span>
-                  <span>{SCHOOL_NAME}</span>
+                  <span>{schoolName}</span>
                 </div>
                 <div class="reg-body">
                   <div class="reg-qr" dangerouslySetInnerHTML={{ __html: qrSvg(cardUrl(base, s.url)) }} />
@@ -99,7 +99,7 @@ async function makeCards(
   return out;
 }
 
-export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; onPrint: (c: ChildCards[]) => void }) {
+export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; onPrint: (c: ChildCards[], schoolName: string) => void }) {
   const thisYear = schoolYearOf(jstNow().date);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [year, setYear] = useState(thisYear);
@@ -129,7 +129,7 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
     setProgress({ done: 0, total: seats.length });
     const cards = await makeCards(schoolKey, year, seats, GUARDIAN_SLOTS, Math.floor(Date.now() / 1000), (done) => setProgress({ done, total: seats.length }));
     setProgress(null);
-    onPrint(cards);
+    onPrint(cards, settings!.schoolName);
   }
 
   async function printOne() {
@@ -152,12 +152,28 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
     }
     const cards = await makeCards(schoolKey, year, [seat], [...one.slots].sort(), issued, () => {});
     setMsg(one.revoke ? "前に発行したカードを無効にしました。受付の端末には、行事設定を作り直して読み込んでください。" : "");
-    onPrint(cards);
+    onPrint(cards, settings!.schoolName);
   }
 
   return (
     <>
       {!schoolKey && <div class="notice warn">カードを発行するには、「学校の鍵」で鍵を開いてください。</div>}
+      <div class="card">
+        <h2 style="margin-top:0">カードに印刷する学校名（なくてもかまいません）</h2>
+        <input
+          name="schoolName"
+          value={settings.schoolName}
+          maxLength={30}
+          style="width:100%"
+          placeholder="空欄なら学校名を印刷しません"
+          onChange={async (e) => {
+            const next = { ...settings, schoolName: (e.target as HTMLInputElement).value.trim() };
+            setSettings(next);
+            await saveSettings(next);
+          }}
+        />
+        <p class="muted small">このパソコンにだけ保存し、印刷したカードにだけ出ます。アプリやインターネット上には置きません。</p>
+      </div>
       <div class="card">
         <h2 style="margin-top:0">クラスごとの人数</h2>
         <p class="muted small">印刷する出席番号の最後（1番〜この番号）です。上限は{MAX_NUMBER}人です。実際の人数に直すと、余分なカードを印刷せずに済みます。</p>

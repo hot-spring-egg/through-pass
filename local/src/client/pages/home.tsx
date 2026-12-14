@@ -1,7 +1,6 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import "../style.css";
-import { SCHOOL_NAME } from "../../school";
 import { cardLabel, makePassToken, parseCardPayload, PASS_REFRESH_SEC } from "../../shared/crypto";
 import { cardLastDay, cardStatus } from "../../shared/judge";
 import { seatLabel } from "../../shared/roster";
@@ -130,7 +129,7 @@ function App() {
   return (
     <>
       <header class="bar">
-        <h1>来校パス　{SCHOOL_NAME}</h1>
+        <h1>来校パス</h1>
       </header>
       <main>
         {app && (

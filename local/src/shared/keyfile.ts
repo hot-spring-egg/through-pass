@@ -11,7 +11,7 @@ export const MIN_PASSWORD_LENGTH = 10;
 export type KeyFile = {
   type: typeof KEYFILE_TYPE;
   version: 1;
-  school: string;
+  school: string; // 使わない（学校名は鍵ファイルにも入れない。古い形との互換のため空文字）
   createdAt: string;
   publicKey: string; // x‖y（64バイト）の base64url
   kdf: { name: "PBKDF2"; hash: "SHA-256"; iterations: number; salt: string };
@@ -36,7 +36,6 @@ export function publicKeyOfJwk(jwk: JsonWebKey): string {
 /** 学校の鍵を新しく作る。返す秘密鍵は取り出し不可 */
 export async function createSchoolKey(
   password: string,
-  school: string,
   iterations = DEFAULT_ITERATIONS,
 ): Promise<{ file: KeyFile; privateKey: CryptoKey; publicKey: string }> {
   if (password.length < MIN_PASSWORD_LENGTH) throw new Error(`パスワードは${MIN_PASSWORD_LENGTH}文字以上にしてください`);
@@ -51,7 +50,7 @@ export async function createSchoolKey(
   const file: KeyFile = {
     type: KEYFILE_TYPE,
     version: 1,
-    school,
+    school: "",
     createdAt: new Date().toISOString(),
     publicKey,
     kdf: { name: "PBKDF2", hash: "SHA-256", iterations, salt: toB64url(salt) },

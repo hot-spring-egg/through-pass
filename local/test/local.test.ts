@@ -14,6 +14,7 @@ import {
   verifyPayload,
   verifyScanned,
   certId,
+  keyFingerprint,
   type CardInfo,
 } from "../src/shared/crypto";
 import { eventFromJson, eventToJson, validateEvent, type EventConfig } from "../src/shared/event";
@@ -24,7 +25,7 @@ import { fromB64url, toB64url } from "../src/shared/b64";
 const ITER = 1000; // テストでは速くする
 
 async function school() {
-  const k = await createSchoolKey("correct horse battery", "テスト小学校", ITER);
+  const k = await createSchoolKey("correct horse battery", ITER);
   return { ...k, pub: await importSchoolPublicKey(k.publicKey) };
 }
 
@@ -74,17 +75,18 @@ describe("roster", () => {
 
 describe("key file", () => {
   it("パスワードで開ける・違うと開けない", async () => {
-    const k = await createSchoolKey("correct horse battery", "テスト小学校", ITER);
+    const k = await createSchoolKey("correct horse battery", ITER);
+    expect(k.file.school).toBe("");
     const f = parseKeyFile(JSON.stringify(k.file))!;
     expect(f).not.toBeNull();
     expect(JSON.stringify(f)).not.toContain(k.publicKey + "d");
     const key = await unlockKeyFile(f, "correct horse battery");
-    const token = await signPayload(key, "{}");
-    expect(await verifyPayload(await importSchoolPublicKey(k.publicKey), token)).toBe("{}");
+    const token = await signPayload(key, k.publicKey, "{}");
+    expect(await verifyPayload(token)).toEqual({ publicKey: k.publicKey, json: "{}" });
     await expect(unlockKeyFile(f, "wrong password!!")).rejects.toThrow("パスワードが違います");
   });
   it("短いパスワードは使えない", async () => {
-    await expect(createSchoolKey("short", "x", ITER)).rejects.toThrow();
+    await expect(createSchoolKey("short", ITER)).rejects.toThrow();
   });
 });
 
@@ -142,13 +144,24 @@ describe("event config", () => {
     const s = await school();
     const e = event({ revoked: [{ year: 2026, grade: 3, class: 1, number: 8, slot: 0, before: nowSec }] });
     expect(validateEvent(e)).toBeNull();
-    const token = await signPayload(s.privateKey, eventToJson(e));
-    const json = (await verifyPayload(s.pub, token))!;
-    expect(eventFromJson(json)).toEqual(e);
+    const token = await signPayload(s.privateKey, s.publicKey, eventToJson(e));
+    const v = (await verifyPayload(token))!;
+    expect(v.publicKey).toBe(s.publicKey);
+    expect(eventFromJson(v.json)).toEqual(e);
     // 書き換えると通らない
     const parts = token.split(".");
-    const body = new TextDecoder().decode(fromB64url(parts[1])).replace("授業参観", "運動会");
-    expect(await verifyPayload(s.pub, [parts[0], toB64url(new TextEncoder().encode(body)), parts[2]].join("."))).toBeNull();
+    const body = new TextDecoder().decode(fromB64url(parts[2])).replace("授業参観", "運動会");
+    expect(await verifyPayload([parts[0], parts[1], toB64url(new TextEncoder().encode(body)), parts[3]].join("."))).toBeNull();
+    // 別の鍵の公開鍵に差し替えても通らない（受付では、登録した鍵と同じかも確かめる）
+    const other = await school();
+    expect(await verifyPayload([parts[0], other.publicKey, parts[2], parts[3]].join("."))).toBeNull();
+  });
+  it("確認番号", async () => {
+    const a = await school();
+    const b = await school();
+    expect(await keyFingerprint(a.publicKey)).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(await keyFingerprint(a.publicKey)).toBe(await keyFingerprint(a.publicKey));
+    expect(await keyFingerprint(a.publicKey)).not.toBe(await keyFingerprint(b.publicKey));
   });
   it("おかしな設定を見つける", () => {
     expect(validateEvent(event({ windows: [] }))).toMatch("時間帯");

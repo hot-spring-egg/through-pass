@@ -1,8 +1,8 @@
 import { eventFromJson, type EventConfig } from "../../shared/event";
 import type { EntryRecord } from "../../shared/judge";
-import { verifyPayload } from "../../shared/crypto";
+import { keyFingerprint, verifyPayload } from "../../shared/crypto";
 import { deleteWhere, openDb, request } from "./idb";
-import { schoolPublicKey } from "./school-key";
+import { setStoredSchoolKey, storedSchoolKey } from "./school-key";
 
 // 受付の端末の中だけに置くデータ：読み込んだ行事の設定と、入退校の記録
 
@@ -14,11 +14,35 @@ const db = () =>
     { name: "records", keyPath: "id", indexes: ["eventId"] },
   ]);
 
-/** 行事設定（QRやファイルの文字列）を確かめて読み込む */
-export async function loadEventToken(token: string): Promise<{ event: LoadedEvent; status: "new" | "updated" | "same" | "older" }> {
-  const json = await verifyPayload(await schoolPublicKey(), token);
-  if (!json) throw new Error("学校の行事設定ではありません（または内容が書き換えられています）。");
-  const config = eventFromJson(json);
+export class NeedsKeyTrust extends Error {
+  constructor(
+    public fingerprint: string,
+    public token: string,
+  ) {
+    super("学校の鍵の登録が必要です");
+  }
+}
+
+/**
+ * 行事設定（QRやファイルの文字列）を確かめて読み込む。
+ * まだ学校の鍵を登録していない端末では NeedsKeyTrust を投げる（確認番号を見比べてから trustKey: true で呼び直す）。
+ */
+export async function loadEventToken(
+  token: string,
+  opts: { trustKey?: boolean } = {},
+): Promise<{ event: LoadedEvent; status: "new" | "updated" | "same" | "older" }> {
+  const verified = await verifyPayload(token);
+  if (!verified) throw new Error("学校の行事設定ではありません（または内容が書き換えられています）。");
+  const stored = storedSchoolKey();
+  if (!stored) {
+    if (!opts.trustKey) throw new NeedsKeyTrust(await keyFingerprint(verified.publicKey), token);
+    setStoredSchoolKey(verified.publicKey);
+  } else if (stored !== verified.publicKey) {
+    throw new Error(
+      `この端末に登録した学校の鍵（確認番号 ${await keyFingerprint(stored)}）と違う鍵で作った設定です（確認番号 ${await keyFingerprint(verified.publicKey)}）。読み込めません。`,
+    );
+  }
+  const config = eventFromJson(verified.json);
   if (!config) throw new Error("行事設定の形が正しくありません。管理画面で作り直してください。");
   const conn = await db();
   const old = await request(conn, "events", "readonly", (s) => s.get(config.id) as IDBRequest<LoadedEvent | undefined>);

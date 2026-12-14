@@ -4,7 +4,8 @@ import { isClass, isGrade, isGuardianSlot, isNumber, seatLabel, type Seat } from
 // サーバーを使わない来校パスの署名。
 //  - 学校の鍵（ECDSA P-256）で、児童の番号と保護者の鍵を結びつけた「証明」に署名する。
 //  - 保護者のスマホは、カードから読み取った保護者の鍵で、時刻に署名したQRを出す。
-//  - 受付は、コードに入っている学校の公開鍵だけで、通信なしに確かめる。
+//  - 受付は、最初に読み込んだ行事設定で登録した学校の公開鍵だけで、通信なしに確かめる。
+//    （学校の公開鍵はコードに入れない。登録のときは、管理画面と受付で「確認番号」が同じか確かめる）
 
 export const EC_PARAMS = { name: "ECDSA", namedCurve: "P-256" } as const;
 export const SIGN_PARAMS = { name: "ECDSA", hash: "SHA-256" } as const;
@@ -191,24 +192,41 @@ export async function verifyScanned(schoolPub: CryptoKey, text: string): Promise
   return null;
 }
 
+// ---- 学校の公開鍵の確認番号（管理画面と受付の端末で見比べる）
+
+const FP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** 「ABCD-EFGH」の形。公開鍵が違えば、ほぼ確実に違う番号になる */
+export async function keyFingerprint(publicKeyB64: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", fromB64url(publicKeyB64)));
+  let s = "";
+  for (let i = 0; i < 8; i++) s += FP_ALPHABET[h[i] % 32];
+  return `${s.slice(0, 4)}-${s.slice(4)}`;
+}
+
 // ---- 行事の設定（学校の鍵で署名して、受付の端末に読み込ませる）
 
 export const EVENT_PREFIX = "TLE1";
 
-export async function signPayload(schoolKey: CryptoKey, json: string): Promise<string> {
+/** 行事設定：TLE1.<学校の公開鍵>.<中身>.<署名> */
+export async function signPayload(schoolKey: CryptoKey, publicKeyB64: string, json: string): Promise<string> {
   const body = enc.encode(json);
   const sig = await crypto.subtle.sign(SIGN_PARAMS, schoolKey, concat(EVENT_DOMAIN, body));
-  return `${EVENT_PREFIX}.${toB64url(body)}.${toB64url(sig)}`;
+  return `${EVENT_PREFIX}.${publicKeyB64}.${toB64url(body)}.${toB64url(sig)}`;
 }
 
-/** 署名を確かめて中身（JSON の文字列）を返す。偽物なら null */
-export async function verifyPayload(schoolPub: CryptoKey, token: string): Promise<string | null> {
+/**
+ * 署名を確かめて、署名した学校の公開鍵と中身（JSON の文字列）を返す。偽物なら null。
+ * 公開鍵が受付の端末に登録したものと同じかどうかは、呼び出す側で確かめる。
+ */
+export async function verifyPayload(token: string): Promise<{ publicKey: string; json: string } | null> {
   const parts = token.trim().split(".");
-  if (parts.length !== 3 || parts[0] !== EVENT_PREFIX) return null;
+  if (parts.length !== 4 || parts[0] !== EVENT_PREFIX) return null;
   try {
-    const body = fromB64url(parts[1]);
-    const ok = await crypto.subtle.verify(SIGN_PARAMS, schoolPub, fromB64url(parts[2]), concat(EVENT_DOMAIN, body));
-    return ok ? new TextDecoder().decode(body) : null;
+    const pub = await importSchoolPublicKey(parts[1]);
+    const body = fromB64url(parts[2]);
+    const ok = await crypto.subtle.verify(SIGN_PARAMS, pub, fromB64url(parts[3]), concat(EVENT_DOMAIN, body));
+    return ok ? { publicKey: parts[1], json: new TextDecoder().decode(body) } : null;
   } catch {
     return null;
   }

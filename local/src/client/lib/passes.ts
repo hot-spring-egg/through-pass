@@ -1,8 +1,7 @@
-import { certId, importCardKey, verifyCert, type CardInfo, type CardSecret } from "../../shared/crypto";
+import { certId, importCardKey, parseCert, type CardInfo, type CardSecret } from "../../shared/crypto";
 import { cardStatus } from "../../shared/judge";
 import { jstNow } from "../../shared/time";
 import { openDb, request } from "./idb";
-import { schoolPublicKey } from "./school-key";
 
 // 保護者のスマホに保存する来校パス（カードから取り込んだ鍵は取り出し不可）
 
@@ -19,11 +18,13 @@ export async function removePass(id: string): Promise<void> {
   await request(await db(), "passes", "readwrite", (s) => s.delete(id));
 }
 
-/** カードを確かめて保存する。同じ子・同じ保護者番号の古いカードは置き換える */
+/**
+ * カードを保存する。同じ子・同じ保護者番号の古いカードは置き換える。
+ * 学校の署名は受付で確かめる（保護者のアプリには学校の公開鍵を入れないため、ここでは形だけを確かめる）。
+ */
 export async function addCard(card: CardSecret): Promise<{ pass: StoredPass; replaced: number }> {
-  const pub = await schoolPublicKey();
-  const cert = await verifyCert(pub, card.cert);
-  if (!cert) throw new Error("このカードは読み取れません（学校が発行したカードではないか、別の学校のカードです）。");
+  const cert = parseCert(card.cert);
+  if (!cert) throw new Error("このカードは読み取れません。もう一度読み取ってください。");
   const st = cardStatus(cert.year, jstNow().date);
   if (st === "expired") throw new Error(`${cert.year}年度のカードで、期限が切れています。今年度のカードを読み取ってください。`);
   const key = await importCardKey(card);

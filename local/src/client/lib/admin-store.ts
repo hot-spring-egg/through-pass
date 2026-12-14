@@ -19,12 +19,14 @@ export type AdminEvent = {
 export type AdminRevocation = Revocation & { id: string; note: string; createdAt: string };
 
 export type Settings = {
+  /** カードに印刷する学校名（任意。このパソコンにだけ保存し、アプリのコードには入れない） */
+  schoolName: string;
   /** 「3-1」→ 人数（印刷する出席番号の最後） */
   classCounts: Record<string, number>;
   retentionYears: number;
 };
 
-export const DEFAULT_SETTINGS: Settings = { classCounts: {}, retentionYears: 1 };
+export const DEFAULT_SETTINGS: Settings = { schoolName: "", classCounts: {}, retentionYears: 1 };
 
 const db = () =>
   openDb("through-pass-admin-local", 1, [
