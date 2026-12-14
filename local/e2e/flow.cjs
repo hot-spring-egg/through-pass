@@ -412,6 +412,67 @@ async function scanResult(page, name) {
       }
     }
 
+    // ---- 13. バーコードリーダー（キーボードとして打ち込む機器）で読み取る
+    {
+      await parent.reload();
+      await parent.locator("[data-testid=pass-qr] svg").waitFor();
+      const parentQr = await readSvgQr(parent, "[data-testid=pass-qr] svg");
+      check(parentQr && parentQr.startsWith("TL1."), "parent QR text is read");
+      const usOnJis = (t) => t.replace(/[_=:]/g, (c) => ({ _: "=", "=": "^", ":": "+" })[c]);
+      const swap = (t) => t.replace(/[A-Za-z]/g, (c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()));
+      const ctx = await chromium.launchPersistentContext(`${S}/reception-profile`, { viewport: { width: 420, height: 900 } });
+      const page = ctx.pages()[0] ?? (await ctx.newPage());
+      const reader = async (text) => {
+        await page.keyboard.type(text, { delay: 1 });
+        await page.keyboard.press("Enter");
+      };
+      const result = async () => {
+        await page.waitForTimeout(400);
+        return page.innerText("[data-testid=scan-result]");
+      };
+      try {
+        await page.goto(`${BASE}scan.html`);
+        await page.waitForSelector("text=行事を切り替える");
+        // カメラを使わない設定
+        await page.click(".tabs button:has-text('記録（')");
+        await page.check("input[name=noCamera]");
+        await page.click(".tabs >> text=読み取り");
+        check((await page.locator("video").count()) === 0 && (await page.locator("[data-testid=reader-only]").count()) === 1, "camera can be turned off for reader-only reception");
+        // チェックボックスに入力の場所が残っていても読み取れる
+        await page.focus("input[name=noCamera]").catch(() => {});
+        await reader("X".repeat(120));
+        let t = await result();
+        check(t.includes("来校パスではありません"), "reader input that is not a pass is refused");
+        // 結果を出したまま次を読み取ると、そのまま次の人へ進む
+        await reader(parentQr);
+        t = await result();
+        check(t.includes("3年1組1番") && !t.includes("来校パスではありません"), `reader reads the parent's phone QR (${t.split("\n")[0]})`);
+        if (await page.locator("text=記録しないで次へ").count()) {
+          if (await page.locator("text=確かめたので").count()) {
+            await reader(card12);
+            await page.waitForSelector("text=前の人の確認が終わっていません");
+            check(true, "reader does not skip a result that still needs a staff decision");
+          }
+          await page.click("button:has-text('記録しないで次へ')");
+        }
+        await reader(swap(usOnJis(card12)));
+        t = await result();
+        check(t.includes("3年1組1番") && t.includes("保護者2") && t.includes("紙の登録カード"), `reader with US keyboard setting and Caps Lock still reads the paper card (${t.split("\n")[0]})`);
+        await page.screenshot({ path: `${S}/shots/reader.png`, fullPage: true });
+        // 行事の設定もリーダーで読み込める
+        await page.click("button:has-text('次の人'), button:has-text('記録しないで次へ')");
+        await page.click("main > p button:has-text('行事の設定を読み込む')");
+        await page.waitForSelector("[data-testid=load-event]");
+        await reader(usOnJis(fs.readFileSync(`${S}/event.txt`, "utf8").trim()));
+        await page.waitForSelector("text=同じ設定を読み込み済みです", { timeout: 10000 });
+        check(true, "event setting QR can be read with the reader");
+        await page.click(".tabs button:has-text('記録（')");
+        await page.uncheck("input[name=noCamera]");
+      } finally {
+        await ctx.close();
+      }
+    }
+
     // 公開するファイルに学校名・学校の鍵が入っていない
     const distText = execSync(`cat ${ROOT}/dist/*.html ${ROOT}/dist/assets/* ${ROOT}/dist/*.js`).toString();
     check(!distText.includes("テスト学校") && !distText.includes(keyFile.publicKey), "published files contain neither the school name nor the school key");

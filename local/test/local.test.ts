@@ -21,6 +21,7 @@ import { eventFromJson, eventToJson, validateEvent, type EventConfig } from "../
 import { judge, type EntryRecord } from "../src/shared/judge";
 import { csvToRecords, recordsToCsv } from "../src/shared/csv";
 import { fromB64url, toB64url } from "../src/shared/b64";
+import { scanCandidates } from "../src/shared/scan-text";
 
 const ITER = 1000; // テストでは速くする
 
@@ -106,6 +107,39 @@ describe("cards and passes", () => {
     expect(scanned).toMatchObject({ kind: "app", ts: nowSec });
     // 紙のカードも学校の署名で確かめられる
     expect(await verifyScanned(s.pub, url)).toMatchObject({ kind: "card" });
+  });
+
+  it("バーコードリーダーで記号や大文字小文字が変わっても読める", async () => {
+    const s = await school();
+    // リーダーが US 配列、端末が日本語配列のときの打ち間違い
+    const usOnJis = (t: string) => t.replace(/[_=:]/g, (c) => ({ _: "=", "=": "^", ":": "+" })[c]!);
+    const swap = (t: string) => t.replace(/[A-Za-z]/g, (c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase()));
+    let url = "";
+    let token = "";
+    while (!url.slice(30).includes("_") || !token.includes("_")) {
+      const payload = await issueCard(s.privateKey, info());
+      url = cardUrl("https://example.org/pass/", payload);
+      const card = parseCardPayload(url)!;
+      const cert = (await verifyCert(s.pub, card.cert))!;
+      token = await makePassToken(await importCardKey(card), cert.b64, nowSec);
+    }
+    const read = async (t: string) => {
+      for (const c of scanCandidates(t)) {
+        const r = await verifyScanned(s.pub, c);
+        if (r) return r.kind;
+      }
+      return null;
+    };
+    expect(await read(token)).toBe("app");
+    expect(await read(usOnJis(token))).toBe("app");
+    expect(await read(swap(token))).toBe("app");
+    expect(await read(swap(usOnJis(token)) + "\r\n")).toBe("app");
+    expect(await read(url)).toBe("card");
+    expect(await read(usOnJis(url))).toBe("card");
+    expect(await read(swap(usOnJis(url)))).toBe("card");
+    // 中身を変えたものは、直しても通らない
+    expect(await read(token.slice(0, 40) + (token[40] === "A" ? "B" : "A") + token.slice(41))).toBeNull();
+    expect(scanCandidates("TLE1.ab=c.d=e.f")).toContain("TLE1.ab_c.d_e.f");
   });
 
   it("偽物・改ざんは通らない", async () => {

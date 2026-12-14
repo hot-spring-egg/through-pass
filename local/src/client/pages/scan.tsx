@@ -24,10 +24,15 @@ import {
 } from "../lib/reception-store";
 import { schoolPublicKey, setStoredSchoolKey, storedFingerprint } from "../lib/school-key";
 import { useScanner } from "../lib/scanner";
+import { useKeyboardScanner } from "../lib/keyboard-scanner";
+import { scanCandidates } from "../../shared/scan-text";
 
 // 受付の画面：通信せずに、この端末の中だけで判定して記録する。
 
 type Pending = { result: JudgeResult; record: EntryRecord; recorded: boolean };
+
+const NO_CAMERA_KEY = "through-pass:reception-no-camera";
+const noCameraSaved = () => localStorage.getItem(NO_CAMERA_KEY) === "1";
 
 const STATUS_TEXT = { new: "読み込みました", updated: "新しい設定に更新しました", same: "同じ設定を読み込み済みです", older: "この端末には、もっと新しい設定が入っています" };
 
@@ -70,18 +75,18 @@ function LoadEvent({ onLoaded, onCancel }: { onLoaded: (e: LoadedEvent, msg: str
         <p class="muted small">違うときは登録しないでください。学校が作った設定ではない可能性があります。</p>
       </div>
     );
-  const { videoRef, camError } = useScanner(
-    (t) => {
-      if (t.startsWith(`${EVENT_PREFIX}.`)) load(t);
-      else setError("行事設定のQRではありません。");
-    },
-    busy || !camera,
-    camera,
-  );
+  const onCode = (raw: string) => {
+    const t = scanCandidates(raw).find((c) => c.startsWith(`${EVENT_PREFIX}.`));
+    if (t) load(t);
+    else setError("行事設定のQRではありません。");
+  };
+  const { videoRef, camError } = useScanner(onCode, busy || !camera, camera);
+  // バーコードリーダーでも読み取れる
+  useKeyboardScanner((t) => !busy && onCode(t), !trust);
   return (
     <div class="card" data-testid="load-event">
       <h2 style="margin-top:0">行事の設定を読み込む</h2>
-      <p class="muted">管理画面の「行事」で表示した「受付用の行事設定」のQRを読み取るか、書き出したファイルを選んでください。</p>
+      <p class="muted">管理画面の「行事」で表示した「受付用の行事設定」のQRを読み取るか（カメラまたはバーコードリーダー）、書き出したファイルを選んでください。</p>
       {camera ? (
         <>
           <video ref={videoRef} class="scanner" playsInline muted />
@@ -190,6 +195,7 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
   const [tab, setTab] = useState<"scan" | "manual" | "records">("scan");
   const [device, setDevice] = useState(deviceLabel());
   const [fingerprint, setFingerprint] = useState("");
+  const [noCamera, setNoCamera] = useState(noCameraSaved());
   const busy = useRef(false);
   const cfg = ev.config;
   const today = jstNow().date;
@@ -236,36 +242,53 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
     else setPending(p);
   }
 
-  const { videoRef, camError } = useScanner(
-    async (text) => {
-      if (busy.current) return;
-      busy.current = true;
-      try {
-        if (text.startsWith(`${EVENT_PREFIX}.`)) {
-          const { event, status } = await loadEventToken(text);
-          setNotice(`「${event.config.name}」の設定を${STATUS_TEXT[status]}。`);
-          onChange();
-          return;
-        }
-        const scanned = await verifyScanned(await schoolPublicKey(), text);
-        if (!scanned) {
+  async function onCode(raw: string) {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const candidates = scanCandidates(raw);
+      const eventToken = candidates.find((c) => c.startsWith(`${EVENT_PREFIX}.`));
+      if (eventToken) {
+        const { event, status } = await loadEventToken(eventToken);
+        setNotice(`「${event.config.name}」の設定を${STATUS_TEXT[status]}。`);
+        onChange();
+        return;
+      }
+      const pub = await schoolPublicKey();
+      let scanned = null;
+      for (const c of candidates) if ((scanned = await verifyScanned(pub, c))) break;
+      if (!scanned) {
           setPending({
             result: { level: "ng", head: "来校パスではありません", messages: ["学校が発行したQRではないか、読み取りに失敗しました。もう一度読み取ってください。"], child: "", guardian: "", window: null, recordable: false, duplicate: false },
             record: {} as EntryRecord,
             recorded: false,
           });
-          return;
-        }
-        await check(scanned.cert, scanned.kind, await certId(scanned.cert.bytes), scanned.ts);
-      } catch (e) {
-        setNotice((e as Error).message);
-      } finally {
-        busy.current = false;
+        return;
       }
-    },
-    pending !== null || tab !== "scan",
-    tab === "scan",
-  );
+      await check(scanned.cert, scanned.kind, await certId(scanned.cert.bytes), scanned.ts);
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  const cameraOn = tab === "scan" && !noCamera;
+  const { videoRef, camError } = useScanner(onCode, pending !== null || tab !== "scan", cameraOn);
+
+  // バーコードリーダー：結果を出していても、次の人を読み取れば次へ進む。
+  // ただし「確かめて記録する」かどうか決めていない人がいるときは進まない。
+  useKeyboardScanner((text) => {
+    if (busy.current) return;
+    if (pending && !pending.recorded && pending.result.recordable && pending.result.level === "warn") {
+      setNotice("前の人の確認が終わっていません。「記録する」か「記録しないで次へ」を押してから読み取ってください。");
+      return;
+    }
+    setPending(null);
+    setNotice("");
+    setTab("scan");
+    onCode(text);
+  }, true);
 
   const entered = new Set(records.filter((r) => r.mode === "entry").map((r) => r.passId));
   const inside = new Map<string, EntryRecord>();
@@ -346,9 +369,17 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
       {tab === "scan" && (
         // 結果を出している間も video は残す（カメラの映像をつなぎ直さないため）
         <div style={pending ? "display:none" : ""}>
-          <video ref={videoRef} class="scanner" playsInline muted style="margin-top:8px" />
-          {camError && <div class="notice ng">{camError}</div>}
-          <p class="muted small">保護者のスマホのQR、または紙の登録カードのQRを読み取ります。</p>
+          {cameraOn ? (
+            <>
+              <video ref={videoRef} class="scanner" playsInline muted style="margin-top:8px" />
+              {camError && <div class="notice ng">{camError}</div>}
+            </>
+          ) : (
+            <div class="notice info" data-testid="reader-only" style="margin-top:8px">
+              バーコードリーダーでQRを読み取ってください（カメラは使わない設定です）。
+            </div>
+          )}
+          <p class="muted small">保護者のスマホのQR、または紙の登録カードのQRを読み取ります。バーコードリーダー（QRコード対応）でも読み取れます。</p>
         </div>
       )}
       {tab === "manual" && !pending && <Manual onJudge={(card, method) => check(card, method, `manual-${randomId("", 10)}`, null)} />}
@@ -394,6 +425,19 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
                 setDevice(deviceLabel());
               }}
             />
+          </label>
+          <label class="row" style="margin:8px 0">
+            <input
+              type="checkbox"
+              name="noCamera"
+              checked={noCamera}
+              onChange={(e) => {
+                const v = (e.target as HTMLInputElement).checked;
+                localStorage.setItem(NO_CAMERA_KEY, v ? "1" : "0");
+                setNoCamera(v);
+              }}
+            />
+            <span>カメラを使わない（バーコードリーダーだけで読み取る）</span>
           </label>
           <p class="muted small">
             登録した学校の鍵の確認番号：<strong data-testid="stored-fingerprint">{fingerprint}</strong>{" "}
