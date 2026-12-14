@@ -55,3 +55,21 @@ export function downloadText(name: string, text: string, type = "text/plain") {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** 校務用パソコンに保存したファイル（file://）として開いているか */
+export function isLocalFile(): boolean {
+  return location.protocol === "file:";
+}
+
+/** 保護者のアプリのアドレスの初期値（公開するときのビルドで入れる。学校の情報ではない） */
+export const DEFAULT_APP_URL: string = import.meta.env?.VITE_APP_URL || "";
+
+/** https のアドレス（開発中の localhost は http でもよい）で、/ で終わること */
+export function isAppUrl(u: string): boolean {
+  return /^(https:\/\/[^\s#?]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/[^\s#?]*)?)\/$/.test(u) && !u.endsWith("//");
+}
+
+/** カードのQRに入れるアドレス。保存したファイルで開いているときは、設定したアドレスを使う */
+export function cardAppUrl(saved: string): string {
+  return isLocalFile() ? saved || DEFAULT_APP_URL : appBase();
+}

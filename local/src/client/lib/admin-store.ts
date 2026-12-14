@@ -21,12 +21,14 @@ export type AdminRevocation = Revocation & { id: string; note: string; createdAt
 export type Settings = {
   /** カードに印刷する学校名（任意。このパソコンにだけ保存し、アプリのコードには入れない） */
   schoolName: string;
+  /** 保護者のアプリのアドレス（校務用パソコンに保存したファイルで使うとき。例：https://example.github.io/through-pass/） */
+  appUrl: string;
   /** 「3-1」→ 人数（印刷する出席番号の最後） */
   classCounts: Record<string, number>;
   retentionYears: number;
 };
 
-export const DEFAULT_SETTINGS: Settings = { schoolName: "", classCounts: {}, retentionYears: 1 };
+export const DEFAULT_SETTINGS: Settings = { schoolName: "", appUrl: "", classCounts: {}, retentionYears: 1 };
 
 const db = () =>
   openDb("through-pass-admin-local", 1, [

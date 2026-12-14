@@ -6,7 +6,7 @@ import { CLASSES, GUARDIAN_SLOTS, classLabel, classSeats, isSeat, seatLabel, typ
 import { formatYmd, jstNow, schoolYearOf } from "../../shared/time";
 import { randomId } from "../../shared/b64";
 import { addRevocations, classCount, loadSettings, saveSettings, type AdminRevocation, type Settings } from "../lib/admin-store";
-import { appBase } from "../lib/env";
+import { cardAppUrl, isAppUrl, isLocalFile } from "../lib/env";
 import { qrSvg } from "../lib/qr";
 
 // 登録カードの発行と印刷（すべてこのパソコンのブラウザの中で行い、どこにも送らない）
@@ -23,8 +23,8 @@ function NotesList() {
   );
 }
 
-export function CardSheets({ children, schoolName, onClose }: { children: ChildCards[]; schoolName: string; onClose: () => void }) {
-  const base = appBase();
+export function CardSheets({ children, schoolName, appUrl, onClose }: { children: ChildCards[]; schoolName: string; appUrl: string; onClose: () => void }) {
+  const base = appUrl;
   return (
     <div class="card-print">
       <div class="print-toolbar no-print">
@@ -99,7 +99,7 @@ async function makeCards(
   return out;
 }
 
-export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; onPrint: (c: ChildCards[], schoolName: string) => void }) {
+export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; onPrint: (c: ChildCards[], schoolName: string, appUrl: string) => void }) {
   const thisYear = schoolYearOf(jstNow().date);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [year, setYear] = useState(thisYear);
@@ -124,16 +124,19 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
     await saveSettings(next);
   }
 
+  const appUrl = cardAppUrl(settings.appUrl);
+  const canPrint = !!schoolKey && isAppUrl(appUrl);
+
   async function printBatch() {
-    if (!schoolKey) return;
+    if (!canPrint) return;
     setProgress({ done: 0, total: seats.length });
     const cards = await makeCards(schoolKey, year, seats, GUARDIAN_SLOTS, Math.floor(Date.now() / 1000), (done) => setProgress({ done, total: seats.length }));
     setProgress(null);
-    onPrint(cards, settings!.schoolName);
+    onPrint(cards, settings!.schoolName, appUrl);
   }
 
   async function printOne() {
-    if (!schoolKey) return;
+    if (!canPrint) return;
     const seat = { grade: one.grade, class: one.class, number: one.number };
     if (!isSeat(seat) || one.slots.length === 0) return setMsg("番号と保護者を選んでください");
     const issued = Math.floor(Date.now() / 1000);
@@ -152,12 +155,32 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
     }
     const cards = await makeCards(schoolKey, year, [seat], [...one.slots].sort(), issued, () => {});
     setMsg(one.revoke ? "前に発行したカードを無効にしました。受付の端末には、行事設定を作り直して読み込んでください。" : "");
-    onPrint(cards, settings!.schoolName);
+    onPrint(cards, settings!.schoolName, appUrl);
   }
 
   return (
     <>
       {!schoolKey && <div class="notice warn">カードを発行するには、「学校の鍵」で鍵を開いてください。</div>}
+      {isLocalFile() && (
+        <div class="card" data-testid="app-url">
+          <h2 style="margin-top:0">保護者のアプリのアドレス</h2>
+          <input
+            name="appUrl"
+            value={appUrl}
+            style="width:100%;font-family:monospace"
+            placeholder="https://（GitHubのユーザー名）.github.io/（リポジトリ名）/"
+            onChange={async (e) => {
+              let v = (e.target as HTMLInputElement).value.trim();
+              if (v && !v.endsWith("/")) v += "/";
+              const next = { ...settings, appUrl: v };
+              setSettings(next);
+              await saveSettings(next);
+            }}
+          />
+          <p class="muted small">カードのQRに入るアドレスです。GitHub Pages で公開しているアドレス（https:// で始まり / で終わる）を入れてください。カードを印刷した後は変えないでください。</p>
+          {!isAppUrl(appUrl) && <div class="notice ng">アドレスを入れるまで、カードは作れません。</div>}
+        </div>
+      )}
       <div class="card">
         <h2 style="margin-top:0">カードに印刷する学校名（なくてもかまいません）</h2>
         <input
@@ -229,7 +252,7 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
               <option value={c}>{c}組</option>
             ))}
           </select>
-          <button disabled={!schoolKey || !!progress || seats.length === 0} onClick={printBatch}>
+          <button disabled={!canPrint || !!progress || seats.length === 0} onClick={printBatch}>
             {seats.length}人分のカードを作る
           </button>
         </div>
@@ -284,7 +307,7 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
           前に発行した同じカード（選んだ保護者の分）を無効にする
         </label>
         <p class="muted small">カードやスマホをなくしたときは、無効にして新しいカードを渡します。転入生など初めて発行するときは、チェックを外してもかまいません。</p>
-        <button disabled={!schoolKey} onClick={printOne}>
+        <button disabled={!canPrint} onClick={printOne}>
           カードを作る
         </button>
         {msg && <div class="notice ok">{msg}</div>}

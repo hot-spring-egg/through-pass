@@ -27,7 +27,7 @@ import {
   type AdminEvent,
   type AdminRevocation,
 } from "../lib/admin-store";
-import { downloadText } from "../lib/env";
+import { downloadText, isLocalFile } from "../lib/env";
 import { CardSheets, CardsTab, type ChildCards } from "./admin-cards";
 import { EventsTab } from "./admin-events";
 
@@ -93,6 +93,15 @@ function KeyTab({ keyFile, unlocked, onKeyFile, onUnlock, onLock }: {
 
   return (
     <>
+      {!isLocalFile() && (
+        <div class="notice warn" data-testid="offline-download">
+          学校の鍵は、校務用パソコンに保存した管理画面で作って使うことをおすすめします（インターネット上の画面を使わずに済むため）。{"\n"}
+          <a class="button secondary" href="./admin-offline.html" download="来校パス_管理.html" style="margin-top:8px">
+            校務用パソコンに保存する管理画面（1つのファイル）
+          </a>
+          {"\n"}保存したファイルをダブルクリックすると、インターネットにつながなくても開けます（Chrome または Edge）。
+        </div>
+      )}
       {!keyFile && (
         <>
           <div class="card">
@@ -484,7 +493,7 @@ function App() {
   const [keyFile, setKeyFile] = useState<KeyFile | null | undefined>(undefined);
   const [schoolKey, setSchoolKey] = useState<CryptoKey | null>(null);
   const [tab, setTab] = useState<Tab>("key");
-  const [printing, setPrinting] = useState<{ cards: ChildCards[]; schoolName: string } | null>(null);
+  const [printing, setPrinting] = useState<{ cards: ChildCards[]; schoolName: string; appUrl: string } | null>(null);
   const [purged, setPurged] = useState(0);
   const lastActive = useRef(Date.now());
 
@@ -506,16 +515,18 @@ function App() {
     return () => clearInterval(t);
   }, []);
 
-  if (printing) return <CardSheets children={printing.cards} schoolName={printing.schoolName} onClose={() => setPrinting(null)} />;
+  if (printing) return <CardSheets children={printing.cards} schoolName={printing.schoolName} appUrl={printing.appUrl} onClose={() => setPrinting(null)} />;
 
   return (
     <>
       <header class="bar">
-        <h1>来校パス 管理</h1>
+        <h1>来校パス 管理{isLocalFile() ? "（校務用パソコン）" : ""}</h1>
         {schoolKey ? <span class="pill ok">鍵を開いています</span> : <span class="pill">鍵は閉じています</span>}
-        <a href="./scan.html" class="small">
-          受付の画面
-        </a>
+        {!isLocalFile() && (
+          <a href="./scan.html" class="small">
+            受付の画面
+          </a>
+        )}
       </header>
       <main class="wide">
         <p class="muted small">
@@ -535,7 +546,7 @@ function App() {
           ) : tab === "key" ? (
             <KeyTab keyFile={keyFile} unlocked={!!schoolKey} onKeyFile={setKeyFile} onUnlock={setSchoolKey} onLock={() => setSchoolKey(null)} />
           ) : tab === "cards" ? (
-            <CardsTab schoolKey={schoolKey} onPrint={(cards, schoolName) => setPrinting({ cards, schoolName })} />
+            <CardsTab schoolKey={schoolKey} onPrint={(cards, schoolName, appUrl) => setPrinting({ cards, schoolName, appUrl })} />
           ) : tab === "events" ? (
             <EventsTab signer={schoolKey && keyFile ? { key: schoolKey, publicKey: keyFile.publicKey } : null} />
           ) : tab === "revocations" ? (

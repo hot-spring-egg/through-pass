@@ -5,3 +5,4 @@ dist/
 学校の鍵_*.json
 *.pdf
 *.csv
+dist-offline/
