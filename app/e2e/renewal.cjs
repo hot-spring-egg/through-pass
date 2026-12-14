@@ -59,7 +59,7 @@ function csvFile(name, lines) {
   await admin.waitForURL("**/admin");
   await admin.click(".tabs >> text=取込");
   const dir = `${S}/e2e_out/${fs.readdirSync(`${S}/e2e_out`)[0]}/import`;
-  await admin.setInputFiles("input[type=file]", ["families", "children", "guardian_slots", "invite_codes"].map((n) => `${dir}/${n}.csv`));
+  await admin.setInputFiles("input[type=file][multiple]", ["families", "children", "guardian_slots", "invite_codes"].map((n) => `${dir}/${n}.csv`));
   await admin.click("button:has-text('取り込む')");
   await admin.waitForSelector("text=取り込みました");
   log(`OK imported ${Y - 1} data`);

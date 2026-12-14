@@ -19,12 +19,16 @@
       "migrations_dir": "migrations"
     }
   ],
-  // 毎日の定期処理（UTC 6:00 = 日本時間15:00）：年度更新の反映、年度初めの手続きの通知
-  "triggers": { "crons": ["0 6 * * *"] },
+  // 定期処理（5分ごと）：年度更新の反映（4月1日）、年度初めの手続きの通知の作成（設定した時刻以降に1日1回）と送信
+  "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
     "SCHOOL_NAME": "○○小学校",
     // 管理画面を開ける接続元IP（カンマ区切り）。空なら制限しない
-    "ADMIN_ALLOWED_IPS": ""
+    "ADMIN_ALLOWED_IPS": "",
+    // 通知の送信者（アプリのURL。例：https://pass.example.jp）。VAPID の鍵は `npm run vapid` で作る
+    "VAPID_SUBJECT": "",
+    "VAPID_PUBLIC_KEY": ""
   }
   // SETUP_TOKEN（最初のシステム管理者を作るための合言葉）は `wrangler secret put SETUP_TOKEN` で設定する
+  // VAPID_PRIVATE_KEY（通知の秘密鍵）は `wrangler secret put VAPID_PRIVATE_KEY` で設定する
 }

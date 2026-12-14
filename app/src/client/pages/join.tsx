@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, errorText } from "../lib/api";
 import { createDeviceKey, savePass } from "../lib/device";
 import { inAppBrowser, isIos, isStandalone, registerServiceWorker } from "../lib/env";
+import { PushOptIn } from "./push-optin";
 import "../style.css";
 
 // スマホを登録するページ
@@ -43,6 +44,7 @@ function DoneView({ done, title }: { done: Done; title: string }) {
         </div>
       )}
       <p>行事の日は、ホーム画面の「来校パス」を開いて、受付でQRを見せてください。</p>
+      <PushOptIn />
       <a class="button block" href="/">
         来校パスを開く
       </a>

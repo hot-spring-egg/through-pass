@@ -61,6 +61,7 @@ familyApi.post("/family/slots/:no/release", deviceAuth, async (c) => {
     .bind(slot.family_id, no)
     .run();
   if (r.meta.changes !== 1) fail(404, "not_found", "解除できる家族枠がありません");
+  await db.prepare("DELETE FROM push_subscriptions WHERE slot_id = (SELECT id FROM guardian_slots WHERE family_id = ? AND slot_no = ?)").bind(slot.family_id, no).run();
   await parentAudit(db, slot, "parent.slot_release", { slotNo: no });
   return c.json({ ok: true });
 });
@@ -179,7 +180,11 @@ familyApi.post("/family/transfer/approve", deviceAuth, async (c) => {
     .first<{ new_public_key: string }>();
   if (!t) fail(410, "transfer_invalid", "引き継ぎの申請がないか、時間切れです");
   const now = nowIso();
-  await db.prepare("UPDATE guardian_slots SET public_key = ?, registered_at = ?, transferred_at = ? WHERE id = ?").bind(t.new_public_key, now, now, slot.id).run();
+  await db.batch([
+    db.prepare("UPDATE guardian_slots SET public_key = ?, registered_at = ?, transferred_at = ? WHERE id = ?").bind(t.new_public_key, now, now, slot.id),
+    // 通知の宛先は古いスマホのものなので消す（新しいスマホで改めて許可する）
+    db.prepare("DELETE FROM push_subscriptions WHERE slot_id = ?").bind(slot.id),
+  ]);
   await parentAudit(db, slot, "parent.transfer", { slotNo: slot.slot_no });
   return c.json({ ok: true });
 });

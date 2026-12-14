@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "deploy": "vite build && wrangler deploy"
+    "deploy": "vite build && wrangler deploy",
+    "vapid": "node scripts/vapid-keys.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.2.0",

@@ -21,15 +21,17 @@
 - 年度初めの手続き：学年ごとの開始日（始業式・入学式）と締切を設定。保護者のアプリの最上部に案内が出て、番号の確認 → 兄弟姉妹の追加（入学式の後に追加する、も選べる）→ 家族枠の確認 → 完了。管理画面に学級ごとの完了率、未完了の家族の一覧（番号だけ）と保護者へのお知らせの印刷
 - 初年度の開始：名簿CSV（年,組,番号,兄弟グループ。氏名なし）から家族と家族枠を作る
 - 登録カードの発行：カードが必要な家族を学級ごとに選び、登録コードを**ブラウザの中で**作って印刷（1家族1ページ・6枚、配布チェック表つき）。サーバーにはハッシュだけを送る。家族枠の画面から再発行
+- プッシュ通知（保護者が許可した場合だけ）：登録の最後とホーム画面で許可をたずねる。年度初めの手続きの開始日・入学式の日・締切前（既定は7日前と2日前）に、未完了の家族へ共通の文面だけを送る（番号や名前は入れない）。送る時刻と締切前の日は「年度初めの手続き」で変更でき、送った通知（日付・種類・台数）も確認できる
 - 職員はパスキーでログイン（パスワードなし）。30分操作がないと自動ログアウト。取込・無効化・要確認・職員の発行や停止の前に、もう一度本人確認
 
-まだないもの（設計書にあるもの）：プッシュ通知、オフラインでの受付
+まだないもの（設計書にあるもの）：オフラインでの受付
 
 ## ローカルで動かす
 
 ```bash
 npm install
 echo 'SETUP_TOKEN=local-setup-token' > .dev.vars   # 初期設定の合言葉（12文字以上）
+npm run vapid >> .dev.vars   # プッシュ通知の鍵（通知を試さないなら不要）。.dev.vars はコミットしない
 npm run db:migrate:local
 npm run dev        # http://localhost:8787
 ```
@@ -70,7 +72,13 @@ E2E_YEAR=<前年度> E2E_EXPIRES=<今年度+1>-04-30 ./e2e/prepare.sh && node e2
 # 初年度を管理画面だけで始める（名簿 → カード発行 → 登録）
 rm -rf .wrangler/state && npm run db:migrate:local   # dev を再起動してから
 node e2e/cards.cjs
+# プッシュ通知（購読 → 定期処理で通知を作成 → 送信処理）。.dev.vars に `npm run vapid` の出力が必要
+rm -rf .wrangler/state && npm run db:migrate:local
+npx wrangler dev --test-scheduled &   # 定期処理を /cdn-cgi/handler/scheduled で呼べるようにする
+node e2e/push.cjs
 ```
+
+push.cjs は外部の通知サービスには送りません（宛先をダミーにして、送らずに宛先が消えることを確かめます）。
 
 ## 本番環境に公開する
 
@@ -78,12 +86,16 @@ node e2e/cards.cjs
 npx wrangler d1 create through-pass          # 出力された database_id を wrangler.jsonc に書く
 npm run db:migrate:remote
 npx wrangler secret put SETUP_TOKEN          # 初期設定の合言葉（初期設定が終わったら削除してよい）
+npm run vapid                                # プッシュ通知の鍵を作る（下を参照）
+npx wrangler secret put VAPID_PRIVATE_KEY    # 出力の VAPID_PRIVATE_KEY の値
 npm run deploy
 ```
 
 - `wrangler.jsonc` の `SCHOOL_NAME` に学校名を入れてください。
 - 管理画面を学校のネットワークからだけ開けるようにする場合は、`ADMIN_ALLOWED_IPS` に接続元のIPアドレスをカンマ区切りで入れてください。
-- 毎日15時（日本時間）に定期処理が動きます（`wrangler.jsonc` の `triggers`）。年度更新の4月1日の反映などを行います。
+- 5分ごとに定期処理が動きます（`wrangler.jsonc` の `triggers`）。年度更新の4月1日の反映、年度初めの手続きの通知の作成と送信を行います。
+- プッシュ通知：`npm run vapid` の出力のうち、`VAPID_PUBLIC_KEY` を `wrangler.jsonc` の `vars` に、`VAPID_PRIVATE_KEY` を `wrangler secret put` で設定し、`VAPID_SUBJECT` に学校の問い合わせ先のURL（`https://…`）または `mailto:` を入れてください。鍵がないときは通知の機能が出ないだけで、ほかは動きます。**鍵は一度決めたら変えない**でください（変えると、それまでの購読がすべて使えなくなります）。秘密鍵はリポジトリに入れないでください。
+- 通知の宛先は、ブラウザの通知サービス（Google・Mozilla・Apple・Microsoft）のURLだけを受け付けます。
 - 800人規模の取込や年度更新では、1回の操作で数百の文を実行します。Cloudflare の無料プランは1回あたりの上限が小さいため、**Workers の有料プラン**で動かしてください。
 - 独自ドメインを使う場合は、**登録カードを印刷する前に**決めてください（カードのQRにURLが入り、パスキーもドメインに結びつくため）。
 

@@ -5,6 +5,7 @@ import { admin } from "./admin";
 import type { AppEnv, Env } from "./common";
 import { familyApi } from "./family-api";
 import { parent } from "./parent";
+import { drainQueue, planToday, push } from "./push";
 import { finalizeDueRenewals } from "./renewal";
 import { scan } from "./scan";
 import { staffAuth } from "./staff-auth";
@@ -22,6 +23,7 @@ app.use(
 
 app.route("/api", parent);
 app.route("/api", familyApi);
+app.route("/api", push);
 app.route("/api/staff", staffAuth);
 app.route("/api/scan", scan);
 app.route("/api/admin", admin);
@@ -36,8 +38,14 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
-  /** 毎日の定期処理（wrangler.jsonc の triggers.crons。日本時間15時） */
+  /** 定期処理（wrangler.jsonc の triggers.crons。5分ごと）：年度更新の反映、通知の作成と送信 */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(finalizeDueRenewals(env.DB));
+    ctx.waitUntil(
+      (async () => {
+        await finalizeDueRenewals(env.DB);
+        await planToday(env);
+        await drainQueue(env);
+      })(),
+    );
   },
 } satisfies ExportedHandler<Env>;

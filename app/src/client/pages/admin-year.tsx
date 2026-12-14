@@ -6,7 +6,7 @@ import { useAsync } from "../lib/use-async";
 
 // 管理画面：年度更新ウィザード（設計書 12.3）と、年度初めの手続き（12.6）
 
-type ProcedureSettings = { startDates: Record<string, string>; deadline: string };
+type ProcedureSettings = { startDates: Record<string, string>; deadline: string; notifyHour: number; reminderDays: number[] };
 type Counts = { continuing: number; newcomers: number; leaving: number; continuingFamilies: number; newFamilies: number; endingFamilies: number };
 type Preview = { errors: string[]; moreErrors: number; warnings: string[]; counts: Counts; leaving: string[] };
 type RenewalStatus = {
@@ -214,10 +214,26 @@ export function RenewalTab() {
 // ---------------------------------------------------------------- 年度初めの手続き
 
 type ClassRow = { grade: number; class: string; families: number; done: number; later: number; pending: number; unregistered: number };
-type ProcedureStats = { year: number; settings: ProcedureSettings; saved: boolean; classes: ClassRow[]; families: number; doneFamilies: number };
+type ProcedureStats = {
+  year: number;
+  settings: ProcedureSettings;
+  saved: boolean;
+  classes: ClassRow[];
+  families: number;
+  doneFamilies: number;
+  push: { enabled: boolean; families: number; runs: { kind: string; run_date: string; devices: number }[] };
+};
 type Unfinished = { year: number; grade: number; class: string; list: { child: string; siblings: string[]; state: "unregistered" | "pending" | "later" }[] };
 
 const STATE_TEXT = { unregistered: "未登録", pending: "登録済み・手続き未完了", later: "入学式の後に追加予定" } as const;
+const RUN_TEXT = (kind: string) =>
+  kind === "procedure-start"
+    ? "手続きの開始"
+    : kind === "procedure-later"
+      ? "入学式の後の追加"
+      : kind.startsWith("procedure-reminder-")
+        ? `締切${kind.slice("procedure-reminder-".length)}日前`
+        : kind;
 const pct = (a: number, b: number) => (b === 0 ? "—" : `${Math.round((a / b) * 100)}%`);
 
 function PrintSheet({ children }: { children: preact.ComponentChildren }) {
@@ -234,6 +250,7 @@ export function ProcedureTab() {
   const [form, setForm] = useState<ProcedureSettings | null>(null);
   const [printing, setPrinting] = useState<{ kind: "class"; data: Unfinished } | { kind: "notice" } | null>(null);
   const [saved, setSaved] = useState("");
+  const [reminderText, setReminderText] = useState("");
   const { error, busy, run } = useAsync();
 
   const load = () =>
@@ -241,6 +258,7 @@ export function ProcedureTab() {
       const s = await api<ProcedureStats>(`/api/admin/procedures/${year}`);
       setStats(s);
       setForm(s.settings);
+      setReminderText(s.settings.reminderDays.join(","));
     });
   useEffect(() => {
     load();
@@ -253,7 +271,7 @@ export function ProcedureTab() {
 
   async function save() {
     if (!form) return;
-    const r = await run(() => api(`/api/admin/procedures/${year}`, { method: "PUT", body: form }));
+    const r = await run(() => api(`/api/admin/procedures/${year}`, { method: "PUT", body: { ...form, reminderDays: reminderText } }));
     if (r) {
       setSaved("保存しました");
       load();
@@ -280,6 +298,46 @@ export function ProcedureTab() {
             <h3 style="margin-top:0">期間</h3>
             {!stats.saved && <div class="notice warn">まだ期間が設定されていません（下は初期値です）。保存すると、保護者のアプリに案内が出ます。</div>}
             <ProcedureFields value={form} onChange={(v) => (setForm(v), setSaved(""))} />
+            <div class="row">
+              <label class="field">
+                <span>通知の時刻</span>
+                <select value={form.notifyHour} onChange={(e) => (setForm({ ...form, notifyHour: Number((e.target as HTMLSelectElement).value) }), setSaved(""))}>
+                  {Array.from({ length: 16 }, (_, i) => i + 6).map((h) => (
+                    <option key={h} value={h}>
+                      {h}時ごろ
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label class="field">
+                <span>締切の何日前に知らせるか（カンマ区切り）</span>
+                <input
+                  name="reminderDays"
+                  value={reminderText}
+                  onInput={(e) => (setReminderText((e.target as HTMLInputElement).value), setSaved(""))}
+                  style="width:120px"
+                />
+              </label>
+            </div>
+            <p class="muted small">
+              通知は、手続きの開始日（始業式・入学式の日）、入学式の日（「入学式の後に追加する」を選んだ家族）、締切の前に、まだ終わっていない家族へ送ります。
+              配布した日の下校後に届くよう、15時ごろを初期値にしています。
+              {stats.push.enabled
+                ? `通知を受け取れる家族：${stats.push.families} / ${stats.families}`
+                : "この学校では通知の鍵（VAPID）が設定されていないため、通知は送られません（README の「本番環境に公開する」を参照）。"}
+            </p>
+            {stats.push.runs.length > 0 && (
+              <details>
+                <summary class="small">送った通知</summary>
+                <ul class="small">
+                  {stats.push.runs.map((r) => (
+                    <li key={r.kind + r.run_date}>
+                      {r.run_date}　{RUN_TEXT(r.kind)}　{r.devices}台
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <div class="row">
               <button disabled={busy} onClick={save}>
                 保存
