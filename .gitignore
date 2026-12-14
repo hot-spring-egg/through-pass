@@ -1,0 +1,4 @@
+# 登録カードの出力（登録コードの平文を含むため、絶対にコミットしない）
+output/
+tools/issue_cards/output/
+*.roster.csv
