@@ -38,6 +38,8 @@ type ScanResult = {
   recorded: boolean;
   /** 端末の中で判定した */
   offline?: boolean;
+  /** 紙のQR */
+  paper?: boolean;
 };
 type Stats = { slots: { id: string; label: string; exitTime: string; entered: number; inside: number; overdue: string[] }[]; exitCheck: boolean };
 type PkgInfo = { fetchedAt: number; families: number };
@@ -357,6 +359,7 @@ function Scan() {
           <div class={`result ${result.level}`} data-testid="scan-result">
             <div class="head">{mode === "exit" && result.level === "ok" ? "✅ 退場を記録しました" : HEAD[result.level]}</div>
             {result.offline && <div class="small">この端末で判定しました（記録は通信が戻ったら送ります）</div>}
+            {result.paper && <div class="small">紙のQR（入場は1回だけ）</div>}
             {result.level !== "ok" && result.messages.map((m) => <div key={m}>{m}</div>)}
             {result.codes.includes("reentry") && <div>再入場です</div>}
             {result.children.length > 0 && (

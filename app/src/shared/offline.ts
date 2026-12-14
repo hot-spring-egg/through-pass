@@ -1,7 +1,8 @@
 import { judge, type EntryRecord, type EventInfo, type JudgeResult, type Rsvp, type TimeSlot } from "./judge";
 import type { ChildLabel } from "./labels";
 import { jstNow } from "./time";
-import { TOKEN_MAX_AGE_SEC, parsePassToken, passMessage, verifyMessage } from "./token";
+import { sha256Hex } from "./b64";
+import { TOKEN_MAX_AGE_SEC, parsePaperToken, parsePassToken, passMessage, verifyMessage, type PaperToken } from "./token";
 
 // オフライン受付（設計書 6章）
 // 受付端末は行事の前に「判定用データ」を取り込み、通信できないときは端末の中で判定する。
@@ -24,6 +25,17 @@ export type OfflineFamily = {
   entries: EntryRecord[];
 };
 
+/** 紙のQR（秘密の値のハッシュだけ） */
+export type OfflinePaper = {
+  id: string;
+  hash: string;
+  slotId: string;
+  familyId: string;
+  slotNo: number;
+  disabled: boolean;
+  used: boolean;
+};
+
 /** 判定用データ（行事1つ分）。児童の番号・家族枠のID・公開鍵だけで、個人情報は含まない */
 export type OfflinePackage = {
   eventId: string;
@@ -33,6 +45,7 @@ export type OfflinePackage = {
   timeSlots: TimeSlot[];
   slots: OfflineSlot[];
   families: OfflineFamily[];
+  papers: OfflinePaper[];
   /** 作成した時刻（サーバーの時計、秒） */
   serverTime: number;
 };
@@ -56,6 +69,7 @@ export type OfflineScan = JudgeResult & {
   slotNo: number | null;
   slotId: string | null;
   familyId: string | null;
+  paper?: boolean;
 };
 
 /** 取り込んだ時点の記録に、端末の記録を時刻順に重ねる */
@@ -85,6 +99,8 @@ export async function judgeOffline(
   nowSec: number,
   records: OfflineRecord[],
 ): Promise<OfflineScan> {
+  const paperToken = parsePaperToken(raw);
+  if (paperToken) return judgePaperOffline(pkg, raw, paperToken, mode, nowSec, records);
   const token = parsePassToken(raw);
   if (!token) return ng("invalid", "無効なQRです");
   if (token.eventId !== pkg.eventId) return ng("other_event", "別の行事のQRです");
@@ -116,6 +132,41 @@ export async function judgeOffline(
     rsvp: family.rsvp,
   });
   return { ...result, slotNo: family.needsCheck ? null : slot.slotNo, slotId: slot.id, familyId: family.id };
+}
+
+/** 紙のQRを端末の中で判定する。入場は、取り込んだ時点で未使用で、この端末でもまだ記録していないときだけ */
+async function judgePaperOffline(
+  pkg: OfflinePackage,
+  raw: string,
+  t: PaperToken,
+  mode: "entry" | "exit",
+  nowSec: number,
+  records: OfflineRecord[],
+): Promise<OfflineScan> {
+  const paper = pkg.papers?.find((p) => p.id === t.paperId);
+  if (!paper || (await sha256Hex(t.secret)) !== paper.hash) return ng("invalid", "無効なQRです");
+  const usedHere = records.some((r) => r.token === raw && r.mode === "entry");
+  if (mode === "entry" && (paper.used || usedHere)) return ng("paper_used", "この紙のQRは使用済みです（入場は1回だけです）");
+  const family = pkg.families.find((f) => f.id === paper.familyId);
+  if (!family) return ng("not_target", "本日の対象外です");
+  const now = jstNow(new Date(nowSec * 1000));
+  const result = judge({
+    mode,
+    today: now.date,
+    nowMinutes: now.minutes,
+    slotId: paper.slotId,
+    slotStatus: paper.disabled ? "disabled" : "active",
+    needsCheck: family.needsCheck,
+    event: pkg.event,
+    timeSlots: pkg.timeSlots,
+    children: family.children,
+    familyEntries: applyRecords(
+      family.entries,
+      records.filter((r) => r.eventId === pkg.eventId && r.familyId === family.id),
+    ),
+    rsvp: family.rsvp,
+  });
+  return { ...result, slotNo: family.needsCheck ? null : paper.slotNo, slotId: paper.slotId, familyId: family.id, paper: true };
 }
 
 /** 送るときの確認：QRの発行時刻と記録の時刻の差（秒）の上限。端末の時計のずれも見込む */

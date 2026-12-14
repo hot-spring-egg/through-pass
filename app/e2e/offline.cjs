@@ -196,7 +196,7 @@ async function reception(y4m, cookies, offline) {
 
   // 管理画面：CSV と操作ログ
   const csv = await admin.evaluate(async (id) => (await fetch(`/api/admin/events/${id}/entries.csv`)).text(), eventId);
-  check(csv.includes("オフライン") && csv.split("\n")[1].trim().endsWith("あり"), "entries CSV marks offline records");
+  check(csv.includes("オフライン") && csv.split("\n")[1].trim().split(",")[5] === "あり", "entries CSV marks offline records");
   await admin.click(".tabs >> text=操作ログ");
   await admin.waitForSelector("td:has-text('受付：オフラインの記録の送信')");
   log("OK audit log shows the sync");

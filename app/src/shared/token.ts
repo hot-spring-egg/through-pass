@@ -60,3 +60,20 @@ export function isPublicP256Jwk(v: unknown): v is JsonWebKey {
   const j = v as Record<string, unknown>;
   return j.kty === "EC" && j.crv === "P-256" && typeof j.x === "string" && typeof j.y === "string" && !("d" in j);
 }
+
+// 紙のQR（設計書 9章）:  TPP1.<紙のID>.<秘密の値>
+// スマホを使えない家庭のために、管理者が行事・家族枠ごとに印刷する。サーバーには秘密の値のハッシュだけを保存する。
+export const PAPER_PREFIX = "TPP1";
+export type PaperToken = { paperId: string; secret: string };
+
+export function formatPaperToken(t: PaperToken): string {
+  return [PAPER_PREFIX, t.paperId, t.secret].join(".");
+}
+
+export function parsePaperToken(raw: string): PaperToken | null {
+  const parts = raw.trim().split(".");
+  if (parts.length !== 3 || parts[0] !== PAPER_PREFIX) return null;
+  const [, paperId, secret] = parts;
+  if (!/^pp_[a-z0-9]{16}$/.test(paperId) || !/^[A-Za-z0-9_-]{22,64}$/.test(secret)) return null;
+  return { paperId, secret };
+}

@@ -8,6 +8,7 @@ import { qrSvg } from "../lib/qr";
 import { useAsync } from "../lib/use-async";
 import { CardsTab, PrintContext, useIssuer } from "./admin-cards";
 import { ProcedureTab, RenewalTab } from "./admin-year";
+import { ExceptionsPanel } from "./admin-exceptions";
 import { clearOfflineData } from "../lib/offline-store";
 import "../style.css";
 
@@ -403,8 +404,9 @@ function EventRsvps({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function EventsTab() {
+function EventsTab({ school }: { school: string }) {
   const [list, setList] = useState<EventRow[]>([]);
+  const [excId, setExcId] = useState<string | null>(null);
   const [editing, setEditing] = useState<EventForm | null>(null);
   const [statsId, setStatsId] = useState<string | null>(null);
   const [rsvpId, setRsvpId] = useState<string | null>(null);
@@ -445,6 +447,9 @@ function EventsTab() {
       </div>
       {statsId && <EventStats key={statsId} id={statsId} onClose={() => setStatsId(null)} />}
       {rsvpId && <EventRsvps key={rsvpId} id={rsvpId} onClose={() => setRsvpId(null)} />}
+      {excId && (
+        <ExceptionsPanel key={excId} id={excId} name={list.find((e) => e.id === excId)?.name ?? ""} school={school} onClose={() => setExcId(null)} />
+      )}
       {error && <div class="notice ng">{error}</div>}
       <table>
         <thead>
@@ -477,6 +482,11 @@ function EventsTab() {
                     申込状況
                   </button>
                 ) : null}
+                {e.status !== "closed" && (
+                  <button class="secondary" onClick={() => setExcId(e.id)}>
+                    紙のQR・手動
+                  </button>
+                )}
               </td>
             </tr>
           ))}
@@ -909,6 +919,8 @@ const ACTION: Record<string, string> = {
   "family.needs_check_off": "要確認の解除",
   "family.unlink": "兄弟姉妹の結びつけ解除",
   "cards.issue": "登録カードの発行",
+  "paper.issue": "紙のQRの発行",
+  "entry.manual": "手動の入退校記録",
   "cards.reissue": "登録カードの再発行",
   "renewal.apply": "年度更新の確定",
   "renewal.undo": "年度更新の取り消し",
@@ -1061,7 +1073,7 @@ function Admin() {
             </button>
           ))}
         </div>
-        {tab === "events" && <EventsTab />}
+        {tab === "events" && <EventsTab school={me.school} />}
         {tab === "families" && <FamiliesTab school={me.school} />}
         {tab === "import" && <ImportTab />}
         {tab === "cards" && <CardsTab school={me.school} />}

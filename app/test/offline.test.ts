@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyRecords, judgeOffline, type OfflinePackage, type OfflineRecord } from "../src/shared/offline";
-import { ECDSA_PARAMS, formatPassToken, passMessage, signMessage } from "../src/shared/token";
+import { ECDSA_PARAMS, formatPaperToken, formatPassToken, passMessage, signMessage } from "../src/shared/token";
+import { sha256Hex } from "../src/shared/b64";
 
 const EVENT = "e_abcdefghijkmnpqr";
 const SLOT1 = "s_aaaaaaaaaaaaaaaa";
@@ -31,6 +32,7 @@ function pkg(pub1: JsonWebKey, pub2: JsonWebKey, over: Partial<OfflinePackage> =
       { id: SLOT2, familyId: FAMILY, slotNo: 2, status: "disabled", publicKey: pub2 },
     ],
     families: [{ id: FAMILY, needsCheck: false, children: [{ grade: 3, class: "2", number: 15 }], rsvp: null, entries: [] }],
+    papers: [],
     serverTime: NOW,
     ...over,
   };
@@ -99,6 +101,29 @@ describe("offline reception", () => {
     expect(r.level).toBe("warn");
     expect(r.children).toEqual([]);
     expect(r.slotNo).toBeNull();
+  });
+
+  it("紙のQRは、ハッシュを確かめて入場は1回だけ", async () => {
+    const k1 = await keys();
+    const k2 = await keys();
+    const secret = "abcdefghijklmnopqrstuvwxyz012345";
+    const raw = formatPaperToken({ paperId: "pp_aaaaaaaaaaaaaaaa", secret });
+    const p = pkg(k1.pub, k2.pub, {
+      papers: [{ id: "pp_aaaaaaaaaaaaaaaa", hash: await sha256Hex(secret), slotId: "s_cccccccccccccccc", familyId: FAMILY, slotNo: 3, disabled: false, used: false }],
+    });
+    const r = await judgeOffline(p, raw, "entry", NOW, []);
+    expect(r.level).toBe("ok");
+    expect(r.paper).toBe(true);
+    expect(r.slotNo).toBe(3);
+    // 秘密の値が違う
+    expect((await judgeOffline(p, formatPaperToken({ paperId: "pp_aaaaaaaaaaaaaaaa", secret: "x".repeat(32) }), "entry", NOW, [])).codes).toEqual(["invalid"]);
+    // この端末で入場を記録した後は使用済み。退場はできる
+    const done = { ...rec("entry", "2026-06-10T00:55:00.000Z", "s_cccccccccccccccc"), token: raw };
+    expect((await judgeOffline(p, raw, "entry", NOW, [done])).codes).toEqual(["paper_used"]);
+    expect((await judgeOffline(p, raw, "exit", NOW, [done])).level).toBe("ok");
+    // 取り込んだ時点で使用済み
+    p.papers[0].used = true;
+    expect((await judgeOffline(p, raw, "entry", NOW, [])).codes).toEqual(["paper_used"]);
   });
 
   it("時刻順に記録を重ねる（入場で前の入場を閉じる）", () => {

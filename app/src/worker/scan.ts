@@ -1,11 +1,11 @@
 import { Hono } from "hono";
-import { randomId } from "../shared/b64";
+import { randomId, sha256Hex } from "../shared/b64";
 import { judge, resolveTimeSlot, type JudgeResult } from "../shared/judge";
 import { childLabel, sortChildren } from "../shared/labels";
 import { jstNow, schoolYearOf, toMinutes } from "../shared/time";
-import { TOKEN_MAX_AGE_SEC, parsePassToken, passMessage, verifyMessage } from "../shared/token";
-import { SYNC_BATCH, SYNC_MAX_SKEW_SEC, type OfflineFamily, type OfflinePackage, type OfflineSlot } from "../shared/offline";
-import { addMinutesIso, audit, fail, nowIso, readJson, type AppEnv, type Ctx } from "./common";
+import { TOKEN_MAX_AGE_SEC, parsePaperToken, parsePassToken, passMessage, verifyMessage } from "../shared/token";
+import { SYNC_BATCH, SYNC_MAX_SKEW_SEC, type OfflineFamily, type OfflinePackage, type OfflinePaper, type OfflineSlot } from "../shared/offline";
+import { addMinutesIso, audit, fail, nowIso, readJson, safeEqual, type AppEnv, type Ctx } from "./common";
 import { eventTimeSlots, familyChildren, familyEntries, familyRsvp, type EventRow } from "./family";
 import { requireStaff } from "./staff-auth";
 
@@ -14,7 +14,7 @@ import { requireStaff } from "./staff-auth";
 export const scan = new Hono<AppEnv>();
 scan.use("*", requireStaff(["sysadmin", "admin", "reception"]));
 
-type ScanResponse = JudgeResult & { slotNo: number | null; pendingId: string | null; recorded: boolean };
+type ScanResponse = JudgeResult & { slotNo: number | null; pendingId: string | null; recorded: boolean; paper?: boolean };
 
 function ng(code: string, message: string): ScanResponse {
   return { level: "ng", codes: [code], messages: [message], children: [], windows: [], slotNo: null, pendingId: null, recorded: false };
@@ -29,63 +29,104 @@ scan.get("/events", async (c) => {
   return c.json({ today, events: results.map((e) => ({ id: e.id, name: e.name, date: e.date, exitCheck: e.exit_check === 1 })) });
 });
 
-/** QRを読み取って判定する */
-scan.post("/", async (c) => {
-  const body = await readJson<{ token?: unknown; eventId?: unknown; mode?: unknown }>(c);
-  const mode = body.mode === "exit" ? "exit" : "entry";
-  if (typeof body.eventId !== "string") fail(400, "bad_request", "行事を選んでください");
-  if (typeof body.token !== "string") return c.json(ng("invalid", "無効なQRです"));
-  const token = parsePassToken(body.token);
-  if (!token) return c.json(ng("invalid", "無効なQRです"));
-  if (token.eventId !== body.eventId) return c.json(ng("other_event", "別の行事のQRです"));
+/** 読み取ったQRが示す家族枠 */
+type Holder = {
+  slotId: string;
+  familyId: string;
+  slotNo: number;
+  status: "unregistered" | "active" | "disabled";
+  needsCheck: boolean;
+  paperId: string | null;
+};
 
-  const db = c.env.DB;
+/** QR（スマホ・紙）を確かめて、家族枠を返す（1・2の判定と、紙のQRの使用済みの確認） */
+async function resolveHolder(db: D1Database, raw: string, eventId: string, mode: "entry" | "exit"): Promise<Holder | ScanResponse> {
+  const paper = parsePaperToken(raw);
+  if (paper) {
+    const p = await db
+      .prepare(
+        `SELECT pp.event_id, pp.slot_id, pp.family_id, pp.secret_hash, pp.used_at, s.slot_no, s.status, f.needs_check
+           FROM paper_passes pp JOIN guardian_slots s ON s.id = pp.slot_id JOIN families f ON f.id = pp.family_id WHERE pp.id = ?`,
+      )
+      .bind(paper.paperId)
+      .first<{ event_id: string; slot_id: string; family_id: string; secret_hash: string; used_at: string | null; slot_no: number; status: Holder["status"]; needs_check: number }>();
+    if (!p || !safeEqual(await sha256Hex(paper.secret), p.secret_hash)) return ng("invalid", "無効なQRです");
+    if (p.event_id !== eventId) return ng("other_event", "別の行事の紙のQRです");
+    if (mode === "entry" && p.used_at) return ng("paper_used", "この紙のQRは使用済みです（入場は1回だけです）");
+    // 紙のQRは、スマホを登録していない枠でも使える（無効にした枠は使えない）
+    return {
+      slotId: p.slot_id,
+      familyId: p.family_id,
+      slotNo: p.slot_no,
+      status: p.status === "disabled" ? "disabled" : "active",
+      needsCheck: p.needs_check === 1,
+      paperId: paper.paperId,
+    };
+  }
+  const token = parsePassToken(raw);
+  if (!token) return ng("invalid", "無効なQRです");
+  if (token.eventId !== eventId) return ng("other_event", "別の行事のQRです");
   const slot = await db
     .prepare("SELECT s.id, s.family_id, s.slot_no, s.public_key, s.status, f.needs_check FROM guardian_slots s JOIN families f ON f.id = s.family_id WHERE s.id = ?")
     .bind(token.slotId)
-    .first<{ id: string; family_id: string; slot_no: number; public_key: string | null; status: "unregistered" | "active" | "disabled"; needs_check: number }>();
+    .first<{ id: string; family_id: string; slot_no: number; public_key: string | null; status: Holder["status"]; needs_check: number }>();
   // 1. 署名
   if (!slot || !slot.public_key || !(await verifyMessage(JSON.parse(slot.public_key), passMessage(token.slotId, token.eventId, token.ts), token.sig))) {
-    return c.json(ng("invalid", "無効なQRです"));
+    return ng("invalid", "無効なQRです");
   }
   // 2. 有効期間
-  if (Math.abs(Date.now() / 1000 - token.ts) > TOKEN_MAX_AGE_SEC) return c.json(ng("expired", "QRの期限が切れています。画面を更新してもらってください"));
+  if (Math.abs(Date.now() / 1000 - token.ts) > TOKEN_MAX_AGE_SEC) return ng("expired", "QRの期限が切れています。画面を更新してもらってください");
+  return { slotId: slot.id, familyId: slot.family_id, slotNo: slot.slot_no, status: slot.status, needsCheck: slot.needs_check === 1, paperId: null };
+}
 
-  const event = await db.prepare("SELECT * FROM events WHERE id = ?").bind(token.eventId).first<EventRow>();
-  if (!event) return c.json(ng("invalid", "無効なQRです"));
-
+/** 家族の状況を読み込んで判定する（3〜9） */
+async function judgeHolder(db: D1Database, event: EventRow, h: Holder, mode: "entry" | "exit"): Promise<JudgeResult> {
   const now = jstNow();
   const [children, slotsMap, entries, rsvp] = await Promise.all([
-    familyChildren(db, slot.family_id, schoolYearOf(event.date)),
+    familyChildren(db, h.familyId, schoolYearOf(event.date)),
     eventTimeSlots(db, [event.id]),
-    familyEntries(db, event.id, slot.family_id),
-    event.requires_rsvp === 1 ? familyRsvp(db, event.id, slot.family_id) : Promise.resolve(null),
+    familyEntries(db, event.id, h.familyId),
+    event.requires_rsvp === 1 ? familyRsvp(db, event.id, h.familyId) : Promise.resolve(null),
   ]);
-  const result = judge({
+  return judge({
     mode,
     today: now.date,
     nowMinutes: now.minutes,
-    slotId: slot.id,
-    slotStatus: slot.status,
-    needsCheck: slot.needs_check === 1,
+    slotId: h.slotId,
+    slotStatus: h.status,
+    needsCheck: h.needsCheck,
     event: { date: event.date, status: event.status, maxPerFamily: event.max_per_family, allowReentry: event.allow_reentry === 1, requiresRsvp: event.requires_rsvp === 1 },
     timeSlots: slotsMap.get(event.id) ?? [],
     children,
     familyEntries: entries,
     rsvp,
   });
+}
 
-  const res: ScanResponse = { ...result, slotNo: slot.needs_check === 1 ? null : slot.slot_no, pendingId: null, recorded: false };
+/** QRを読み取って判定する */
+scan.post("/", async (c) => {
+  const body = await readJson<{ token?: unknown; eventId?: unknown; mode?: unknown }>(c);
+  const mode = body.mode === "exit" ? "exit" : "entry";
+  if (typeof body.eventId !== "string") fail(400, "bad_request", "行事を選んでください");
+  if (typeof body.token !== "string" || body.token.length > 300) return c.json(ng("invalid", "無効なQRです"));
+  const db = c.env.DB;
+  const h = await resolveHolder(db, body.token, body.eventId, mode);
+  if ("level" in h) return c.json(h);
+  const event = await db.prepare("SELECT * FROM events WHERE id = ?").bind(body.eventId).first<EventRow>();
+  if (!event) return c.json(ng("invalid", "無効なQRです"));
+  const result = await judgeHolder(db, event, h, mode);
+
+  const res: ScanResponse = { ...result, slotNo: h.needsCheck ? null : h.slotNo, pendingId: null, recorded: false, paper: h.paperId !== null };
   const staff = c.get("staff");
   if (result.level === "ok") {
-    await record(c, mode, event.id, slot.id, slot.family_id, false);
-    res.recorded = true;
+    res.recorded = await record(c, mode, event.id, h.slotId, h.familyId, { override: false, method: h.paperId ? "paper" : "app", paperId: h.paperId });
+    if (!res.recorded && h.paperId && mode === "entry") return c.json(ng("paper_used", "この紙のQRは使用済みです（入場は1回だけです）"));
   } else if (result.level === "warn") {
     res.pendingId = randomId("p_");
     await db.batch([
       db.prepare("DELETE FROM scan_pending WHERE expires_at < ?").bind(nowIso()),
-      db.prepare("INSERT INTO scan_pending (id, event_id, slot_id, family_id, mode, staff_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(res.pendingId, event.id, slot.id, slot.family_id, mode, staff.id, addMinutesIso(2)),
+      db.prepare("INSERT INTO scan_pending (id, event_id, slot_id, family_id, mode, staff_id, expires_at, paper_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(res.pendingId, event.id, h.slotId, h.familyId, mode, staff.id, addMinutesIso(2), h.paperId),
     ]);
   }
   return c.json(res);
@@ -96,15 +137,26 @@ scan.post("/confirm", async (c) => {
   const body = await readJson<{ pendingId?: unknown }>(c);
   if (typeof body.pendingId !== "string") fail(400, "bad_request", "pendingId が必要です");
   const staff = c.get("staff");
-  const p = await c.env.DB.prepare("DELETE FROM scan_pending WHERE id = ? AND staff_id = ? RETURNING event_id, slot_id, family_id, mode, expires_at")
+  const p = await c.env.DB.prepare("DELETE FROM scan_pending WHERE id = ? AND staff_id = ? RETURNING event_id, slot_id, family_id, mode, expires_at, paper_id")
     .bind(body.pendingId, staff.id)
-    .first<{ event_id: string; slot_id: string; family_id: string; mode: "entry" | "exit"; expires_at: string }>();
+    .first<{ event_id: string; slot_id: string; family_id: string; mode: "entry" | "exit"; expires_at: string; paper_id: string | null }>();
   if (!p || p.expires_at < nowIso()) fail(410, "pending_expired", "時間切れです。もう一度読み取ってください");
-  const recorded = await record(c, p.mode, p.event_id, p.slot_id, p.family_id, true);
+  const recorded = await record(c, p.mode, p.event_id, p.slot_id, p.family_id, { override: true, method: p.paper_id ? "paper" : "app", paperId: p.paper_id });
+  if (!recorded && p.paper_id && p.mode === "entry") fail(409, "paper_used", "この紙のQRは使用済みです（入場は1回だけです）");
   return c.json({ ok: true, recorded });
 });
 
-async function record(c: Ctx, mode: "entry" | "exit", eventId: string, slotId: string, familyId: string, override: boolean): Promise<boolean> {
+export type EntryMethod = "app" | "paper" | "manual";
+
+/** 入退校を記録する。紙のQRでの入場は、使用済みでなければ記録して使用済みにする */
+export async function record(
+  c: Ctx,
+  mode: "entry" | "exit",
+  eventId: string,
+  slotId: string,
+  familyId: string,
+  opts: { override: boolean; method: EntryMethod; paperId?: string | null },
+): Promise<boolean> {
   const db = c.env.DB;
   const staff = c.get("staff");
   const now = nowIso();
@@ -118,13 +170,17 @@ async function record(c: Ctx, mode: "entry" | "exit", eventId: string, slotId: s
       .run();
     return r.meta.changes === 1;
   }
+  // 紙のQR：まだ使われていないときだけ記録する（同時に読み取られても1回だけ）
+  const unusedPaper = opts.paperId ? "AND EXISTS (SELECT 1 FROM paper_passes WHERE id = ? AND used_at IS NULL)" : "";
+  const paperArgs = opts.paperId ? [opts.paperId] : [];
   // 入場：すでに入場中の記録があれば閉じてから新しく記録する（職員判断で入場済みを許可した場合）
-  await db.batch([
-    db.prepare("UPDATE entries SET exited_at = ? WHERE event_id = ? AND slot_id = ? AND exited_at IS NULL").bind(now, eventId, slotId),
-    db.prepare("INSERT INTO entries (event_id, slot_id, family_id, entered_at, override, staff_id) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(eventId, slotId, familyId, now, override ? 1 : 0, staff.id),
+  const results = await db.batch([
+    db.prepare(`UPDATE entries SET exited_at = ? WHERE event_id = ? AND slot_id = ? AND exited_at IS NULL ${unusedPaper}`).bind(now, eventId, slotId, ...paperArgs),
+    db.prepare(`INSERT INTO entries (event_id, slot_id, family_id, entered_at, override, staff_id, method) SELECT ?, ?, ?, ?, ?, ?, ? WHERE 1 ${unusedPaper}`)
+      .bind(eventId, slotId, familyId, now, opts.override ? 1 : 0, staff.id, opts.method, ...paperArgs),
+    ...(opts.paperId ? [db.prepare("UPDATE paper_passes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, opts.paperId)] : []),
   ]);
-  return true;
+  return results[1].meta.changes === 1;
 }
 
 /** 時間枠ごとの入場数・未退場数 */
@@ -224,6 +280,18 @@ scan.get("/events/:id/offline", async (c) => {
     .filter((s) => families.has(s.family_id))
     .map((s) => ({ id: s.id, familyId: s.family_id, slotNo: s.slot_no, status: s.status, publicKey: JSON.parse(s.public_key) as JsonWebKey }));
 
+  // 紙のQR（秘密の値のハッシュだけ。端末で読み取ったQRのハッシュと比べる）
+  const { results: paperRows } = await db
+    .prepare(
+      `SELECT pp.id, pp.slot_id, pp.family_id, pp.secret_hash, pp.used_at, s.slot_no, s.status
+         FROM paper_passes pp JOIN guardian_slots s ON s.id = pp.slot_id WHERE pp.event_id = ?`,
+    )
+    .bind(id)
+    .all<{ id: string; slot_id: string; family_id: string; secret_hash: string; used_at: string | null; slot_no: number; status: string }>();
+  const papers: OfflinePaper[] = paperRows
+    .filter((p) => families.has(p.family_id))
+    .map((p) => ({ id: p.id, hash: p.secret_hash, slotId: p.slot_id, familyId: p.family_id, slotNo: p.slot_no, disabled: p.status === "disabled", used: p.used_at !== null }));
+
   const pkg: OfflinePackage = {
     eventId: id,
     name: event.name,
@@ -232,6 +300,7 @@ scan.get("/events/:id/offline", async (c) => {
     timeSlots,
     slots: offlineSlots,
     families: [...families.values()],
+    papers,
     serverTime: Math.floor(Date.now() / 1000),
   };
   // 自動の取り直しは記録しない（最初の取り込みだけ操作ログに残す）
@@ -269,47 +338,83 @@ scan.post("/sync", async (c) => {
   const db = c.env.DB;
   const staff = c.get("staff");
   const rejected: { clientId: string; reason: string }[] = [];
-  const valid: (SyncRecord & { eventId: string; slotId: string; familyId: string })[] = [];
+  type Valid = SyncRecord & { eventId: string; slotId: string; familyId: string; paperId: string | null };
+  const valid: Valid[] = [];
+  const records = body.records as unknown[];
+  const inList = (n: number) => Array.from({ length: n }, () => "?").join(",");
 
-  const parsed = (body.records as unknown[]).map((r) => (isSyncRecord(r) ? { r, token: parsePassToken(r.token) } : null));
-  const slotIds = [...new Set(parsed.flatMap((p) => (p?.token ? [p.token.slotId] : [])))];
-  const eventIds = [...new Set(parsed.flatMap((p) => (p?.token ? [p.token.eventId] : [])))];
+  const parsed = records.map((r) => (isSyncRecord(r) ? { r, app: parsePassToken(r.token), paper: parsePaperToken(r.token) } : null));
+  const slotIds = [...new Set(parsed.flatMap((p) => (p?.app ? [p.app.slotId] : [])))];
+  const paperIds = [...new Set(parsed.flatMap((p) => (p?.paper ? [p.paper.paperId] : [])))];
+  const clientIds = parsed.flatMap((p) => (p ? [p.r.clientId] : []));
   const slotMap = new Map<string, { id: string; family_id: string; public_key: string | null }>();
+  const paperMap = new Map<string, { id: string; event_id: string; slot_id: string; family_id: string; secret_hash: string; used_at: string | null }>();
   const eventMap = new Map<string, { id: string; date: string }>();
+  const applied = new Set<string>();
   if (slotIds.length > 0) {
     const { results } = await db
-      .prepare(`SELECT id, family_id, public_key FROM guardian_slots WHERE id IN (${slotIds.map(() => "?").join(",")})`)
+      .prepare(`SELECT id, family_id, public_key FROM guardian_slots WHERE id IN (${inList(slotIds.length)})`)
       .bind(...slotIds)
       .all<{ id: string; family_id: string; public_key: string | null }>();
     for (const s of results) slotMap.set(s.id, s);
-    const ev = await db
-      .prepare(`SELECT id, date FROM events WHERE id IN (${eventIds.map(() => "?").join(",")})`)
-      .bind(...eventIds)
-      .all<{ id: string; date: string }>();
+  }
+  if (paperIds.length > 0) {
+    const { results } = await db
+      .prepare(`SELECT id, event_id, slot_id, family_id, secret_hash, used_at FROM paper_passes WHERE id IN (${inList(paperIds.length)})`)
+      .bind(...paperIds)
+      .all<{ id: string; event_id: string; slot_id: string; family_id: string; secret_hash: string; used_at: string | null }>();
+    for (const p of results) paperMap.set(p.id, p);
+  }
+  const eventIds = [...new Set([...parsed.flatMap((p) => (p?.app ? [p.app.eventId] : [])), ...[...paperMap.values()].map((p) => p.event_id)])];
+  if (eventIds.length > 0) {
+    const ev = await db.prepare(`SELECT id, date FROM events WHERE id IN (${inList(eventIds.length)})`).bind(...eventIds).all<{ id: string; date: string }>();
     for (const e of ev.results) eventMap.set(e.id, e);
+  }
+  if (clientIds.length > 0) {
+    const done = await db.prepare(`SELECT client_id FROM offline_records WHERE client_id IN (${inList(clientIds.length)})`).bind(...clientIds).all<{ client_id: string }>();
+    for (const d of done.results) applied.add(d.client_id);
   }
 
   const now = Date.now();
   for (let i = 0; i < parsed.length; i++) {
     const p = parsed[i];
-    const clientId = isSyncRecord(body.records![i]) ? (body.records![i] as SyncRecord).clientId : "";
     if (!p) {
-      rejected.push({ clientId, reason: "bad_record" });
+      rejected.push({ clientId: "", reason: "bad_record" });
       continue;
     }
-    const { r, token } = p;
-    const slot = token ? slotMap.get(token.slotId) : undefined;
-    const event = token ? eventMap.get(token.eventId) : undefined;
-    if (!token || !slot || !slot.public_key || !event || !(await verifyMessage(JSON.parse(slot.public_key), passMessage(token.slotId, token.eventId, token.ts), token.sig))) {
-      rejected.push({ clientId, reason: "invalid" });
-      continue;
-    }
+    const { r, app, paper } = p;
     const at = Date.parse(r.at);
-    if (Math.abs(at / 1000 - token.ts) > SYNC_MAX_SKEW_SEC || at > now + 5 * 60_000 || jstNow(new Date(at)).date !== event.date) {
-      rejected.push({ clientId, reason: "time" });
+    const reject = (reason: string) => rejected.push({ clientId: r.clientId, reason });
+    if (paper) {
+      // 紙のQR：秘密の値を確かめる。入場は、ほかの記録で使用済みになっていれば受け付けない
+      const pp = paperMap.get(paper.paperId);
+      const event = pp ? eventMap.get(pp.event_id) : undefined;
+      if (!pp || !event || !safeEqual(await sha256Hex(paper.secret), pp.secret_hash)) {
+        reject("invalid");
+        continue;
+      }
+      if (at > now + 5 * 60_000 || jstNow(new Date(at)).date !== event.date) {
+        reject("time");
+        continue;
+      }
+      if (r.mode === "entry" && pp.used_at && !applied.has(r.clientId)) {
+        reject("used");
+        continue;
+      }
+      valid.push({ ...r, at: new Date(at).toISOString(), eventId: event.id, slotId: pp.slot_id, familyId: pp.family_id, paperId: pp.id });
       continue;
     }
-    valid.push({ ...r, at: new Date(at).toISOString(), eventId: event.id, slotId: slot.id, familyId: slot.family_id });
+    const slot = app ? slotMap.get(app.slotId) : undefined;
+    const event = app ? eventMap.get(app.eventId) : undefined;
+    if (!app || !slot || !slot.public_key || !event || !(await verifyMessage(JSON.parse(slot.public_key), passMessage(app.slotId, app.eventId, app.ts), app.sig))) {
+      reject("invalid");
+      continue;
+    }
+    if (Math.abs(at / 1000 - app.ts) > SYNC_MAX_SKEW_SEC || at > now + 5 * 60_000 || jstNow(new Date(at)).date !== event.date) {
+      reject("time");
+      continue;
+    }
+    valid.push({ ...r, at: new Date(at).toISOString(), eventId: event.id, slotId: slot.id, familyId: slot.family_id, paperId: null });
   }
 
   if (valid.length > 0) {
@@ -318,12 +423,16 @@ scan.post("/sync", async (c) => {
     const stmts: D1PreparedStatement[] = [];
     for (const r of valid.sort((a, b) => a.at.localeCompare(b.at))) {
       if (r.mode === "entry") {
+        // 紙のQRの入場は、まだ使われていないときだけ（同じ紙の二重の記録を防ぐ）
+        const unused = r.paperId ? "AND EXISTS (SELECT 1 FROM paper_passes WHERE id = ? AND used_at IS NULL)" : "";
+        const extra = r.paperId ? [r.paperId] : [];
         stmts.push(
-          db.prepare(`UPDATE entries SET exited_at = ? WHERE event_id = ? AND slot_id = ? AND exited_at IS NULL AND entered_at <= ? AND ${notYet}`)
-            .bind(r.at, r.eventId, r.slotId, r.at, r.clientId),
-          db.prepare(`INSERT INTO entries (event_id, slot_id, family_id, entered_at, override, staff_id, offline) SELECT ?, ?, ?, ?, ?, ?, 1 WHERE ${notYet}`)
-            .bind(r.eventId, r.slotId, r.familyId, r.at, r.override ? 1 : 0, staff.id, r.clientId),
+          db.prepare(`UPDATE entries SET exited_at = ? WHERE event_id = ? AND slot_id = ? AND exited_at IS NULL AND entered_at <= ? AND ${notYet} ${unused}`)
+            .bind(r.at, r.eventId, r.slotId, r.at, r.clientId, ...extra),
+          db.prepare(`INSERT INTO entries (event_id, slot_id, family_id, entered_at, override, staff_id, offline, method) SELECT ?, ?, ?, ?, ?, ?, 1, ? WHERE ${notYet} ${unused}`)
+            .bind(r.eventId, r.slotId, r.familyId, r.at, r.override ? 1 : 0, staff.id, r.paperId ? "paper" : "app", r.clientId, ...extra),
         );
+        if (r.paperId) stmts.push(db.prepare(`UPDATE paper_passes SET used_at = ? WHERE id = ? AND used_at IS NULL AND ${notYet}`).bind(r.at, r.paperId, r.clientId));
       } else {
         stmts.push(
           db.prepare(
