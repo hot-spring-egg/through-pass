@@ -164,7 +164,7 @@
 .manual.parent h2{font-size:16pt;margin-bottom:4px}
 .manual.parent .pg-say{font-size:13pt}
 .manual.parent .pg-card{width:58mm}
-.manual.parent .pg-phone{width:47mm}
+.manual.parent .pg-phone{width:42mm}
 .manual.parent .pg-home{width:40mm}
 .manual.parent .pg-big{width:62mm}
 .manual.parent figcaption{font-size:11pt}
@@ -177,9 +177,11 @@
 .manual.parent .pg-fig,.manual.parent .pg-day,.manual.parent .pg-asks,.manual.parent .pg-faq{break-inside:avoid}
 }
 @media print{.manual.parent .pg-row{flex-wrap:nowrap;gap:6px}.manual.parent .pg-arrow{font-size:22pt}}
-@media print{.manual.parent .pg-page{break-before:page}.manual.parent .pg-notes{font-size:11pt;margin-top:8mm}.manual.parent .pg-day{gap:12mm}}
-.manual.parent .pg-safe .never span{font-size:18px}
+@media print{.manual.parent .pg-page{break-before:page}.manual.parent .pg-notes{font-size:11pt;margin-top:4mm}.manual.parent .pg-day{gap:12mm}}
+.manual.parent .pg-safe .never span,.manual.parent .pg-safe .only span{font-size:18px}
+.manual.parent .pg-label{font-weight:900;font-size:19px;margin:12px 0 0}
+.manual.parent .pg-safe .only span{font-size:21px;background:var(--ok);color:#fff}
 .manual.parent .pg-sub{font-size:16px;margin:6px 0 0}
 .manual.parent .pg-sample{color:var(--mute);font-size:14px}
-@media print{.manual.parent .pg-safe{padding-top:2mm}.manual.parent .pg-safe .never span{font-size:12pt}.manual.parent .pg-sub{font-size:11pt}.manual.parent .pg-sample{font-size:9pt}}
+@media print{.manual.parent .pg-safe{padding-top:2mm}.manual.parent .pg-safe .never span{font-size:11pt}.manual.parent .pg-safe .only span{font-size:14pt}.manual.parent .pg-label{font-size:12pt;margin-top:3mm}.manual.parent .pg-sub{font-size:11pt}.manual.parent .pg-sample{font-size:9pt}}
 @media print{body:has(.manual){background:#fff}}
