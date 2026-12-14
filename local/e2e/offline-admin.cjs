@@ -118,7 +118,7 @@ async function readSvgQr(page, selector) {
     const pdf = await admin.pdf({ preferCSSPageSize: true, printBackground: true });
     await admin.emulateMedia({ media: "screen" });
     const pdfPages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length;
-    check(pdfPages >= 6 && pdfPages <= 14, `manual prints as A4 pages (${pdfPages})`);
+    check(pdfPages >= 8 && pdfPages <= 20, `manual prints as A4 pages (${pdfPages})`);
 
     // 保護者向けの案内：A4 2ページ（両面1枚）で配れる
     await admin.click("[data-testid=manual-parent]");

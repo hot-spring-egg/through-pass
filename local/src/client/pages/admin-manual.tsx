@@ -2,17 +2,16 @@ import { useState } from "preact/hooks";
 import staffHtml from "../manual/manual.html?raw";
 import parentHtml from "../manual/parent.html?raw";
 import "../manual/manual.css";
-import shotCard from "../manual/img/card.png";
-import shotRegistered from "../manual/img/registered.png";
-import shotPass from "../manual/img/pass.png";
 
-// 保護者向けの案内に入れる、実際のアプリの画面（見本のデータ。scripts/manual-shots.cjs で撮り直せる）
-const SHOTS: Record<string, string> = { card: shotCard, registered: shotRegistered, pass: shotPass };
-const withShots = (html: string) => html.replace(/\{\{shot:(\w+)\}\}/g, (_, k: string) => SHOTS[k] ?? "");
+// 説明書に入れる、実際のアプリの画面（見本のデータ。scripts/manual-shots.cjs で撮り直せる）
+const SHOTS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>("../manual/img/*.png", { eager: true, import: "default" })).map(([p, url]) => [p.replace(/^.*\/|\.png$/g, ""), url]),
+);
+const withShots = (html: string) => html.replace(/\{\{shot:([\w-]+)\}\}/g, (_, k: string) => SHOTS[k] ?? "");
 
 // 説明書（教職員向け・保護者向け）。印刷の画面で「PDFに保存」を選ぶとPDFになる。
 const DOCS = {
-  staff: { label: "教職員向け（管理職・担当者・受付）", html: staffHtml },
+  staff: { label: "教職員向け（管理職・担当者・受付）", html: withShots(staffHtml) },
   parent: { label: "保護者向け（配布用）", html: withShots(parentHtml) },
 };
 

@@ -478,9 +478,12 @@ function Readiness({ events, compact }: { events: LoadedEvent[]; compact?: boole
   const [ready, setReady] = useState<boolean | null>(null);
   const [fp, setFp] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  // 行事設定を読み込むと学校の鍵が登録されるので、行事の一覧が変わるたびに読み直す
+  useEffect(() => {
+    storedFingerprint().then(setFp);
+  }, [events]);
   useEffect(() => {
     offlineReady().then(setReady);
-    storedFingerprint().then(setFp);
     const on = () => setOnline(navigator.onLine);
     window.addEventListener("online", on);
     window.addEventListener("offline", on);

@@ -185,3 +185,28 @@
 .manual.parent .pg-sample{color:var(--mute);font-size:14px}
 @media print{.manual.parent .pg-safe{padding-top:2mm}.manual.parent .pg-safe .never span{font-size:11pt}.manual.parent .pg-safe .only span{font-size:14pt}.manual.parent .pg-label{font-size:12pt;margin-top:3mm}.manual.parent .pg-sub{font-size:11pt}.manual.parent .pg-sample{font-size:9pt}}
 @media print{body:has(.manual){background:#fff}}
+
+/* 画面の写真（教職員向け） */
+.manual figure.shot{margin:12px 0 0}
+.manual figure.shot img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 8px rgba(20,33,61,.12);background:#fff}
+.manual figure.shot.pc img{width:min(640px,100%)}
+.manual figure.shot.sm img{width:min(380px,100%)}
+.manual figure.shot.sheet img{width:min(360px,100%)}
+.manual figure.shot.phone img{width:min(200px,100%);border:5px solid #1c2433;border-radius:18px}
+.manual figure.shot figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.manual .shots2{display:flex;gap:16px;flex-wrap:wrap}
+.manual .shots2 figure.shot{flex:0 1 220px}
+.manual .res img{display:block;width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid rgba(0,0,0,.08)}
+@media print{
+.manual figure.shot{break-inside:avoid}
+.manual figure.shot.pc img{width:100mm}
+.manual figure.shot.sm img{width:66mm}
+.manual figure.shot.sheet img{width:60mm}
+.manual figure.shot.phone img{width:36mm}
+.manual ol.steps,.manual dl.qa{display:block}
+.manual ol.steps>li,.manual dl.qa div{margin-top:3mm}
+.manual dl.qa{margin-top:0}
+.manual figure.shot figcaption{font-size:9pt}
+.manual .res{grid-template-columns:repeat(3,minmax(0,1fr))}
+.manual .res p{font-size:9pt}
+}
