@@ -145,6 +145,41 @@ function csvFile(name, lines) {
   await admin.screenshot({ path: `${shots}/procedure-print.png`, fullPage: true });
   await admin.emulateMedia({ media: "screen" });
 
+  // ---- 登録カードの発行（新1年生の家族）。コードはブラウザで作り、サーバーにはハッシュだけを送る
+  await admin.click(".tabs >> text=カード発行");
+  await admin.waitForSelector("[data-testid=card-candidates]");
+  const cand = await admin.innerText("[data-testid=card-candidates]");
+  check(cand.includes("1年1組") && !cand.includes("4年1組") && !cand.includes("6年2組"), "only families without a registered phone or valid code need cards");
+  check((await admin.inputValue("input[name=expires]")) === `${Y + 1}-03-31`, "card expiry defaults to the procedure deadline");
+  await admin.click("button:has-text('発行して印刷する')");
+  await admin.waitForSelector("[data-testid=card-print]");
+  const newCodes = await admin.locator("[data-testid=reg-code]").allInnerTexts();
+  check(newCodes.length === 6 && new Set(newCodes).size === 6 && newCodes.every((x) => /^[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4}$/.test(x)), "6 cards generated in the browser");
+  check((await admin.innerText("[data-testid=card-print]")).includes("1年1組 1番"), "cards show the child's number only");
+  await admin.screenshot({ path: `${shots}/cards-print.png`, fullPage: true });
+  await admin.emulateMedia({ media: "print" });
+  await admin.pdf({ path: `${shots}/cards.pdf`, format: "A4", preferCSSPageSize: true }); // 印刷したときの見た目
+  await admin.emulateMedia({ media: "screen" });
+  await admin.click("button:has-text('閉じる')");
+  await admin.waitForSelector("text=カードが必要な家族はありません");
+  log("OK no more families need cards");
+  const first = await phone(browser, newCodes[0]);
+  await first.goto(`${BASE}/`);
+  await first.waitForSelector("text=1年1組 1番");
+  log("OK a parent registered with a browser-issued card");
+
+  // 再発行（家族枠の画面から）：前のカードは使えなくなる
+  await admin.click(".tabs >> text=家族枠");
+  await admin.selectOption("main select", { label: "1年1組（1人）" });
+  await admin.click("tr:has-text('1番') button:has-text('再発行')");
+  await admin.waitForSelector("[data-testid=card-print]");
+  const reCodes = await admin.locator("[data-testid=reg-code]").allInnerTexts();
+  check(reCodes.length === 5 && !reCodes.includes(newCodes[1]), "reissue makes new codes for the 5 unregistered slots");
+  await admin.click("button:has-text('閉じる')");
+  check((await tryJoin(browser, newCodes[1])).includes("有効期限が切れています"), "the previous unused card no longer works");
+  await phone(browser, reCodes[0]);
+  log("OK the reissued card works");
+
   // ---- 来年度への年度更新：反映日（4月1日）より前なので取り消せる
   await admin.click(".tabs >> text=年度更新");
   await admin.fill("input[type=number]", String(Y + 1));
@@ -166,7 +201,11 @@ function csvFile(name, lines) {
   await admin.click(".tabs >> text=操作ログ");
   await admin.waitForSelector("td:has-text('年度更新の取り消し')");
   const audit = await admin.innerText("table");
-  check(audit.includes("年度更新の確定") && audit.includes("年度更新の取り消し") && audit.includes("未完了一覧の印刷"), "audit log shows renewal actions");
+  check(
+    audit.includes("年度更新の確定") && audit.includes("年度更新の取り消し") && audit.includes("未完了一覧の印刷") && audit.includes("登録カードの再発行"),
+    "audit log shows renewal and card actions",
+  );
+  check(![...newCodes, ...reCodes].some((x) => audit.includes(x) || audit.includes(x.replace(/-/g, ""))), "codes are not written to the audit log");
 
   await browser.close();
   console.log("ALL RENEWAL E2E CHECKS PASSED");

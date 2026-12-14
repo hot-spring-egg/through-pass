@@ -53,3 +53,17 @@ describe("planRenewal", () => {
     expect(p.warnings[1]).toContain("6年生以外");
   });
 });
+
+import { planRoster } from "../src/shared/renewal";
+
+describe("planRoster", () => {
+  it("兄弟グループが同じ児童を1家族にする", () => {
+    const p = planRoster([["年", "組", "番号", "兄弟グループ"], ["1", "1", "1", ""], ["1", "1", "2", "G1"], ["5", "2組", "3", "G1"], ["3", "2", "15", ""]]);
+    expect(p.errors).toEqual([]);
+    expect(p.families.map((f) => f.map((c) => `${c.grade}-${c.class}-${c.number}`))).toEqual([["1-1-1"], ["3-2-15"], ["1-1-2", "5-2-3"]]);
+  });
+  it("重複と誤りを行番号付きで返す", () => {
+    const p = planRoster([["年", "組", "番号"], ["1", "1", "1"], ["1", "1", "1"], ["7", "1", "1"]]);
+    expect(p.errors).toEqual(["3行目：1年1組1番 が 2行目と重複しています", "4行目：年・組・番号が正しくありません（7,1,1）"]);
+  });
+});

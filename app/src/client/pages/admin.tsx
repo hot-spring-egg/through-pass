@@ -1,10 +1,12 @@
 import { render } from "preact";
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { defaultRsvpDeadline, formatJstStamp, schoolYearOf, jstNow, toMinutes, isHhmm } from "../../shared/time";
 import { api } from "../lib/api";
 import { critical, goLogin } from "../lib/passkey";
 import { qrSvg } from "../lib/qr";
 import { useAsync } from "../lib/use-async";
+import { CardsTab, PrintContext, useIssuer } from "./admin-cards";
 import { ProcedureTab, RenewalTab } from "./admin-year";
 import "../style.css";
 
@@ -502,7 +504,7 @@ type FamilyRow = {
 };
 const SLOT_PILL: Record<string, [string, string]> = { active: ["ok", "登録済"], unregistered: ["", "未登録"], disabled: ["ng", "無効"] };
 
-function FamiliesTab() {
+function FamiliesTab({ school }: { school: string }) {
   const [year, setYear] = useState(schoolYearOf(jstNow().date));
   const [classes, setClasses] = useState<{ grade: number; class: string; n: number }[]>([]);
   const [sel, setSel] = useState("");
@@ -534,6 +536,18 @@ function FamiliesTab() {
     run(() => critical(() => api(`/api/admin/links/${linkId}/unlink`, { body: {} }))).then(load);
   };
 
+  const issuer = useIssuer(school);
+  const reissue = async (r: FamilyRow) => {
+    const label = `${g}年${k}組${r.number}番`;
+    const t = await run(() =>
+      api<{ targets: { slots: unknown[] }[] }>("/api/admin/cards/targets", { body: { year, familyId: r.familyId, reset: true } }),
+    );
+    if (!t) return;
+    const n = t.targets[0].slots.length;
+    if (!confirm(`${label} の家族に、未登録・無効の枠の登録カード（${n}枚）を再発行しますか？\n前に発行した未使用のカードは使えなくなります。無効にした枠も、新しいカードで登録できるようになります。`)) return;
+    if (await issuer.issue(year, jstNow(new Date(Date.now() + 30 * 86400_000)).date, t.targets as never, { reset: true, label: `再発行 ${label}` })) load();
+  };
+
   const [g, k] = sel.split("|");
   const registered = rows.filter((r) => r.slots.some((s) => s.status === "active")).length;
   return (
@@ -554,6 +568,7 @@ function FamiliesTab() {
         {classes.length === 0 && <span class="muted small">この年度の児童データがありません。「取込」から登録してください。</span>}
       </div>
       {error && <div class="notice ng">{error}</div>}
+      {issuer.error && <div class="notice ng">{issuer.error}</div>}
       {sel && (
         <>
           <p class="muted small">
@@ -566,6 +581,7 @@ function FamiliesTab() {
                 <th>兄弟姉妹</th>
                 <th>家族枠（1〜6）</th>
                 <th>要確認</th>
+                <th>カード</th>
               </tr>
             </thead>
             <tbody>
@@ -606,6 +622,11 @@ function FamiliesTab() {
                       {r.needsCheck ? "要確認" : "なし"}
                     </button>
                   </td>
+                  <td>
+                    <button class="secondary" disabled={busy || issuer.busy || r.slots.every((s) => s.status === "active")} onClick={() => reissue(r)}>
+                      再発行
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -617,6 +638,70 @@ function FamiliesTab() {
 }
 
 // ---------------------------------------------------------------- 取込
+
+/** 初年度：名簿CSVから家族を作る（カードは「カード発行」で作る） */
+function RosterImport() {
+  const [year, setYear] = useState(schoolYearOf(jstNow().date));
+  const [csv, setCsv] = useState("");
+  const [checked, setChecked] = useState<{ families: number; children: number } | null>(null);
+  const [done, setDone] = useState("");
+  const { error, busy, run } = useAsync();
+  async function check() {
+    setChecked(null);
+    const r = await run(() => api<{ families: number; children: number }>("/api/admin/roster", { body: { year, csv, dryRun: true } }));
+    if (r) setChecked(r);
+  }
+  async function submit() {
+    const r = await run(() => critical(() => api<{ families: number; children: number }>("/api/admin/roster", { body: { year, csv } })));
+    if (r) {
+      setDone(`登録しました：児童 ${r.children}人・家族 ${r.families}（各6枠）。続けて「カード発行」で登録カードを作ってください。`);
+      setChecked(null);
+      setCsv("");
+    }
+  }
+  return (
+    <>
+      <h2>名簿から始める（初年度）</h2>
+      <div class="card">
+        <p class="small">
+          名簿CSV（1行目は <code>年,組,番号,兄弟グループ</code>。氏名は入れない）から、家族と家族枠を作ります。兄弟グループに同じ文字を入れた児童は1つの家族になります（空欄なら1人1家族。保護者があとでアプリで結びつけることもできます）。
+          2年目からは「年度更新」を使います。
+        </p>
+        <div class="row">
+          <label>
+            年度 <input type="number" value={year} onInput={(e) => (setYear(Number((e.target as HTMLInputElement).value)), setChecked(null))} style="width:90px" />
+          </label>
+          <input
+            type="file"
+            accept=".csv"
+            name="roster"
+            onChange={async (e) => {
+              const f = (e.target as HTMLInputElement).files?.[0];
+              setChecked(null);
+              setDone("");
+              setCsv(f ? await f.text() : "");
+            }}
+          />
+          <button class="secondary" disabled={busy || !csv} onClick={check}>
+            確認する
+          </button>
+        </div>
+        {checked && (
+          <div class="notice info">
+            {year}年度：児童 {checked.children}人・家族 {checked.families}（各6枠）を作ります。
+            <div style="margin-top:6px">
+              <button disabled={busy} onClick={submit}>
+                登録する
+              </button>
+            </div>
+          </div>
+        )}
+        {error && <div class="notice ng">{error}</div>}
+        {done && <div class="notice ok">{done}</div>}
+      </div>
+    </>
+  );
+}
 
 function ImportTab() {
   const [files, setFiles] = useState<Record<string, string>>({});
@@ -643,7 +728,8 @@ function ImportTab() {
 
   return (
     <>
-      <h2>登録カードのデータを取り込む</h2>
+      <RosterImport />
+      <h2>登録カード作成ツールのデータを取り込む</h2>
       <div class="card">
         <p>
           登録カード作成ツール（<code>tools/issue_cards</code>）が出力した <code>import</code> フォルダの4つのCSVを選んでください。
@@ -780,10 +866,13 @@ const ACTION: Record<string, string> = {
   "event.export": "入校記録の出力",
   "event.rsvp_export": "申込一覧の出力",
   "import.cards": "登録カードの取込",
+  "import.roster": "名簿の登録（初年度）",
   "slot.disable": "家族枠の無効化",
   "family.needs_check_on": "要確認の設定",
   "family.needs_check_off": "要確認の解除",
   "family.unlink": "兄弟姉妹の結びつけ解除",
+  "cards.issue": "登録カードの発行",
+  "cards.reissue": "登録カードの再発行",
   "renewal.apply": "年度更新の確定",
   "renewal.undo": "年度更新の取り消し",
   "renewal.finalize": "年度更新の反映（4月1日）",
@@ -833,6 +922,7 @@ const TABS = [
   ["events", "行事"],
   ["families", "家族枠"],
   ["import", "取込"],
+  ["cards", "カード発行"],
   ["renewal", "年度更新"],
   ["procedure", "年度初めの手続き"],
   ["staff", "職員"],
@@ -842,14 +932,17 @@ const TABS = [
 function Admin() {
   const [me, setMe] = useState<Me | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("events");
+  const [printDoc, setPrintDoc] = useState<ComponentChildren | null>(null);
   useEffect(() => {
     api<Me>("/api/staff/me")
       .then((m) => (m.role === "reception" ? (location.href = "/scan") : setMe(m)))
       .catch(goLogin);
   }, []);
   if (!me) return <main class="muted">読み込んでいます…</main>;
+  // 印刷画面（登録カードなど）は、管理画面全体に代えて表示する
+  if (printDoc) return <PrintContext.Provider value={setPrintDoc}>{printDoc}</PrintContext.Provider>;
   return (
-    <>
+    <PrintContext.Provider value={setPrintDoc}>
       <header class="bar">
         <h1>来校パス 管理画面（{me.school}）</h1>
         <span class="muted small">{me.label}</span>
@@ -875,14 +968,15 @@ function Admin() {
           ))}
         </div>
         {tab === "events" && <EventsTab />}
-        {tab === "families" && <FamiliesTab />}
+        {tab === "families" && <FamiliesTab school={me.school} />}
         {tab === "import" && <ImportTab />}
+        {tab === "cards" && <CardsTab school={me.school} />}
         {tab === "renewal" && <RenewalTab />}
         {tab === "procedure" && <ProcedureTab />}
         {tab === "staff" && <StaffTab me={me} />}
         {tab === "audit" && <AuditTab />}
       </main>
-    </>
+    </PrintContext.Provider>
   );
 }
 

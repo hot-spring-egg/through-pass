@@ -91,3 +91,44 @@ export function planRenewal(oldChildren: OldChild[], rows: string[][]): RenewalP
   if (plan.continuing.length + plan.newcomers.length === 0) errors.push("新年度の児童が1人もいません");
   return plan;
 }
+
+// ---------------------------------------------------------------- 初年度の名簿（年,組,番号,兄弟グループ）
+
+export type RosterChild = NewNumber & { group: string };
+export type RosterPlan = { errors: string[]; families: RosterChild[][] };
+
+/** 名簿CSVから家族を組み立てる（tools/issue_cards と同じ規則。兄弟グループが同じ児童は1家族） */
+export function planRoster(rows: string[][]): RosterPlan {
+  const errors: string[] = [];
+  const head = (rows[0] ?? []).map((s) => s.trim());
+  const col = (name: string) => head.indexOf(name);
+  if (col("年") < 0 || col("組") < 0 || col("番号") < 0) {
+    return { errors: ["1行目を「年,組,番号,兄弟グループ」にしてください"], families: [] };
+  }
+  const seen = new Map<string, number>();
+  const groups = new Map<string, RosterChild[]>();
+  const families: RosterChild[][] = [];
+  rows.slice(1).forEach((cells, i) => {
+    const line = i + 2;
+    const get = (name: string) => (col(name) >= 0 ? (cells[col(name)] ?? "").trim() : "");
+    const [g, k, n, group] = [get("年"), get("組"), get("番号"), get("兄弟グループ")];
+    if (!g && !k && !n) return;
+    const c = parseNumber(g, k, n);
+    if (!c) {
+      errors.push(`${line}行目：年・組・番号が正しくありません（${g},${k},${n}）`);
+      return;
+    }
+    const dup = seen.get(key(c));
+    if (dup) {
+      errors.push(`${line}行目：${label(c)} が ${dup}行目と重複しています`);
+      return;
+    }
+    seen.set(key(c), line);
+    const child = { ...c, group };
+    if (group) groups.set(group, [...(groups.get(group) ?? []), child]);
+    else families.push([child]);
+  });
+  families.push(...groups.values());
+  if (families.length === 0 && errors.length === 0) errors.push("名簿に児童がいません");
+  return { errors, families };
+}

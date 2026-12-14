@@ -80,9 +80,32 @@ video.scanner { width: 100%; max-height: 50vh; background: #000; border-radius: 
 /* 印刷（管理画面の未完了一覧・お知らせ） */
 .print-sheet { display: none; }
 @media print {
-  body * { visibility: hidden; }
-  .print-sheet, .print-sheet * { visibility: visible; }
+  body:has(.print-sheet) * { visibility: hidden; }
+  body:has(.print-sheet) .print-sheet, body:has(.print-sheet) .print-sheet * { visibility: visible; }
   .print-sheet { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; white-space: pre-line; }
   .print-sheet table { width: 100%; border-collapse: collapse; }
   .print-sheet th, .print-sheet td { border: 1px solid #000; padding: 6px; }
+}
+/* 登録カードの印刷（A4に2列×3段、1家族1ページ） */
+.print-toolbar { max-width: 760px; margin: 16px auto; padding: 0 16px; }
+.card-print .sheet { background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto 16px; box-shadow: 0 1px 4px rgba(0,0,0,.15); color: #000; box-sizing: border-box; }
+.card-print .checklist { padding: 15mm; }
+.card-print .checklist table { width: 100%; border-collapse: collapse; }
+.card-print .checklist th, .card-print .checklist td { border: 1px solid #000; padding: 4px 6px; }
+.card-print .cards { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 99mm); }
+.reg-card { border: 0.3mm dashed #888; padding: 6mm 7mm; box-sizing: border-box; overflow: hidden; font-size: 9pt; }
+.reg-head { display: flex; justify-content: space-between; border-bottom: 0.3mm solid #000; padding-bottom: 1.5mm; font-weight: bold; }
+.reg-body { display: flex; gap: 3mm; margin-top: 2mm; }
+.reg-qr { width: 40mm; height: 40mm; flex: none; }
+.reg-qr svg { width: 100%; height: 100%; }
+.reg-child { font-size: 12pt; margin-top: 4mm; }
+.reg-slot { font-size: 20pt; font-weight: bold; }
+.reg-code { font-family: "Courier New", monospace; font-weight: bold; font-size: 13pt; letter-spacing: 0.5px; }
+.reg-small { font-size: 7.5pt; }
+.reg-notes { font-size: 6.8pt; margin: 2mm 0 0; padding-left: 1.2em; line-height: 1.35; }
+@page { size: A4; margin: 0; }
+@media print {
+  .no-print { display: none !important; }
+  body:has(.card-print) { background: #fff; }
+  .card-print .sheet { margin: 0; box-shadow: none; break-after: page; height: 297mm; overflow: hidden; }
 }

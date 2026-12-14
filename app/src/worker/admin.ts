@@ -7,6 +7,7 @@ import { isHhmm, isJstStamp, isoToJstHhmm, jstNow, schoolYearOf, toMinutes } fro
 import { addMinutesIso, audit, fail, insertMany, nowIso, readJson, runBatches, type AppEnv, type Role } from "./common";
 import { eventTimeSlots, type EventRow } from "./family";
 import { parseCsv, type Csv } from "./csv";
+import { cardsAdmin } from "./cards";
 import { yearAdmin } from "./renewal";
 import { eventStats } from "./scan";
 import { INVITE_MINUTES, requireFresh, requireStaff, validLabel } from "./staff-auth";
@@ -423,9 +424,17 @@ admin.get("/families", async (c) => {
       .bind(...chunk)
       .all<{ id: number; into_family_id: string; child_ids: string }>();
     for (const l of r.results) {
-      const ids = JSON.parse(l.child_ids) as number[];
-      const ph = ids.map(() => "?").join(",") || "NULL";
-      const ch = await db.prepare(`SELECT grade, class, number FROM children WHERE school_year = ? AND id IN (${ph})`).bind(year, ...ids).all<{ grade: number; class: string; number: number }>();
+      // 結びつけたときの児童を、進級後の同じ児童までたどる
+      const ch = await db
+        .prepare(
+          `SELECT grade, class, number FROM children WHERE school_year = ? AND id IN (
+             WITH RECURSIVE chain(id) AS (
+               SELECT value FROM json_each(?)
+               UNION SELECT c.id FROM children c JOIN chain ON c.prev_child_id = chain.id)
+             SELECT id FROM chain)`,
+        )
+        .bind(year, l.child_ids)
+        .all<{ grade: number; class: string; number: number }>();
       links.set(l.into_family_id, [...(links.get(l.into_family_id) ?? []), { id: l.id, children: ch.results.map(childLabel).join("・") || "（今年度の在籍なし）" }]);
     }
   }
@@ -572,3 +581,4 @@ admin.get("/audit", async (c) => {
 // ---------------------------------------------------------------- 年度更新・年度初めの手続き（renewal.ts）
 
 admin.route("/", yearAdmin);
+admin.route("/", cardsAdmin);
