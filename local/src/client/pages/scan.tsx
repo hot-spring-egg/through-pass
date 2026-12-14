@@ -9,7 +9,7 @@ import { CLASSES, NUMBERS } from "../../shared/roster";
 import { GRADES } from "../../school";
 import { randomId } from "../../shared/b64";
 import { formatJpDate, jstNow } from "../../shared/time";
-import { downloadText, registerServiceWorker, requestPersistentStorage } from "../lib/env";
+import { downloadText, offlineReady, registerServiceWorker, requestPersistentStorage } from "../lib/env";
 import {
   addRecord,
   deleteEvent,
@@ -275,6 +275,17 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
   }
   const unexported = records.length - ev.exportedCount;
 
+  // 書き出していない記録があるのに画面を閉じようとしたら、確かめる
+  useEffect(() => {
+    if (unexported <= 0) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unexported]);
+
   return (
     <>
       <div class="card">
@@ -418,6 +429,45 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
   );
 }
 
+/** 外（通信のない場所）で使えるかどうか */
+function Readiness({ events, compact }: { events: LoadedEvent[]; compact?: boolean }) {
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [fp, setFp] = useState<string | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    offlineReady().then(setReady);
+    storedFingerprint().then(setFp);
+    const on = () => setOnline(navigator.onLine);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", on);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", on);
+    };
+  }, []);
+  const today = jstNow().date;
+  const todays = events.filter((e) => e.config.date === today);
+  const allOk = ready === true && !!fp && todays.length > 0;
+  if (compact)
+    return (
+      <p class="muted small" data-testid="readiness">
+        {online ? "通信あり" : "通信なし"}・{ready ? "画面は端末に保存済み（通信なしで使えます）" : ready === false ? "画面がこの端末に保存されていません。Wi-Fi のある場所で開き直してください" : "確認中…"}
+      </p>
+    );
+  return (
+    <div class={`notice ${allOk ? "ok" : ready === null ? "info" : "warn"}`} data-testid="readiness">
+      <strong>外（Wi-Fi のない場所）で使う準備</strong>
+      {"\n"}
+      {ready === null ? "… 確認中" : ready ? "✓ 受付の画面をこの端末に保存しました" : "✗ 受付の画面がまだこの端末に保存されていません。Wi-Fi のある場所で、この画面を開き直してください"}
+      {"\n"}
+      {fp ? `✓ 学校の鍵を登録済み（確認番号 ${fp}）` : "✗ 学校の鍵が未登録です（行事設定を読み込むと登録します）"}
+      {"\n"}
+      {todays.length ? `✓ 今日の行事の設定：${todays.map((e) => e.config.name).join("、")}` : "・今日の行事の設定はまだありません（前日までに読み込んでおけます）"}
+      {"\n"}判定と記録に通信は使いません。{online ? "" : "今は通信なしで動いています。"}
+    </div>
+  );
+}
+
 function App() {
   const [events, setEvents] = useState<LoadedEvent[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -447,6 +497,8 @@ function App() {
         {events === null ? (
           <p class="muted">読み込み中…</p>
         ) : ev && !loading ? (
+          <>
+          <Readiness events={events} compact />
           <Reception
             ev={ev}
             onChange={() => {
@@ -455,8 +507,10 @@ function App() {
             }}
             onSwitch={() => setSelected(null)}
           />
+          </>
         ) : (
           <>
+            <Readiness events={events} />
             {(loading || events.length === 0) && (
               <LoadEvent
                 onLoaded={(e, m) => {

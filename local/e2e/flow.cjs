@@ -364,6 +364,54 @@ async function scanResult(page, name) {
     const backup = JSON.parse(fs.readFileSync(`${S}/backup.json`, "utf8"));
     check(backup.events.length === 1 && backup.revocations.length === 1 && backup.records.length === 5 && !JSON.stringify(backup).includes(keyFile.data), "backup has events, revocations and records but not the key");
 
+    // ---- 12. 外（通信なし）で受付：一度開いた端末なら、通信なしで開き直して記録・書き出しできる
+    {
+      const ctx = await chromium.launchPersistentContext(`${S}/reception-profile`, { viewport: { width: 420, height: 900 }, acceptDownloads: true });
+      const page = ctx.pages()[0] ?? (await ctx.newPage());
+      try {
+        await page.goto(`${BASE}scan.html`);
+        await page.waitForSelector("text=通信なしで使えます", { timeout: 20000 });
+        await page.click("text=行事を切り替える");
+        await page.waitForSelector("text=受付の画面をこの端末に保存しました", { timeout: 20000 });
+        const ready = await page.innerText("[data-testid=readiness]");
+        check(ready.includes("学校の鍵を登録済み") && ready.includes("今日の行事の設定：授業参観"), "reception shows it is ready to work outdoors");
+        check((await page.getAttribute("link[rel=manifest]", "href")) === "./manifest-scan.webmanifest", "reception has its own install manifest");
+        await ctx.setOffline(true);
+        await page.reload();
+        await page.waitForSelector("text=通信なしで使えます", { timeout: 10000 });
+        await page.click("text=行事を切り替える");
+        await page.waitForSelector("text=今は通信なしで動いています", { timeout: 10000 });
+        await page.screenshot({ path: `${S}/shots/reception-offline.png`, fullPage: true });
+        await page.click("button:has-text('授業参観')");
+        await page.click(".tabs >> text=番号で記録");
+        await page.selectOption("select[name=grade]", "3");
+        await page.selectOption("select[name=class]", "2");
+        await page.selectOption("select[name=number]", "7");
+        await page.click("button:has-text('確認する')");
+        await scanResult(page, "offline-manual");
+        await page.click("text=確かめたので入場を記録する");
+        check((await page.innerText("[data-testid=readiness]")).includes("通信なし"), "reception works with no connection");
+        await page.waitForSelector("text=記録（6）");
+        // 書き出していない記録があるのに閉じようとすると、確かめる
+        let dialogType = null;
+        page.once("dialog", (d) => {
+          dialogType = d.type();
+          d.accept();
+        });
+        await page.reload();
+        check(dialogType === "beforeunload", "closing with unexported records asks first");
+        await page.waitForSelector("text=行事を切り替える");
+        await page.click(".tabs button:has-text('記録（')");
+        const [d] = await Promise.all([page.waitForEvent("download"), page.click("text=記録をCSVに書き出す")]);
+        await d.saveAs(`${S}/records-offline.csv`);
+        await page.waitForSelector("text=書き出し済み 6件");
+        const off = fs.readFileSync(`${S}/records-offline.csv`, "utf8");
+        check(off.split("\r\n").filter(Boolean).length === 7 && off.includes(",3,2,7,"), "offline records are exported to CSV with no connection");
+      } finally {
+        await ctx.close();
+      }
+    }
+
     // 公開するファイルに学校名・学校の鍵が入っていない
     const distText = execSync(`cat ${ROOT}/dist/*.html ${ROOT}/dist/assets/* ${ROOT}/dist/*.js`).toString();
     check(!distText.includes("テスト学校") && !distText.includes(keyFile.publicKey), "published files contain neither the school name nor the school key");

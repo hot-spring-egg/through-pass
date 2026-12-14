@@ -24,19 +24,28 @@ export function appBase(): string {
 }
 
 export function registerServiceWorker() {
-  // 安全な接続（https、または開発中の localhost）でだけ動く
-  if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker
-      .register("./sw.js")
-      .then(() => navigator.serviceWorker.ready)
-      .then((reg) => {
-        const files = [...document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>("script[src], link[rel=stylesheet], link[rel=modulepreload]")].map(
-          (el) => (el instanceof HTMLScriptElement ? el.src : el.href),
-        );
-        reg.active?.postMessage({ type: "cache", urls: [location.pathname, ...files] });
-      })
-      .catch(() => {});
-  }
+  // 安全な接続（https、または開発中の localhost）でだけ動く。画面のファイルをすべて端末に保存する
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+/** 通信のない場所でも画面を開けるように、画面のファイルがこの端末に保存されているか */
+export async function offlineReady(timeoutMs = 15000): Promise<boolean> {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) return false;
+  const ask = async (): Promise<boolean> => {
+    const reg = await navigator.serviceWorker.ready;
+    const sw = reg.active;
+    if (!sw) return false;
+    return new Promise<boolean>((resolve) => {
+      const onMsg = (e: MessageEvent) => {
+        if (e.data?.type !== "ready") return;
+        navigator.serviceWorker.removeEventListener("message", onMsg);
+        resolve(!!e.data.ok);
+      };
+      navigator.serviceWorker.addEventListener("message", onMsg);
+      sw.postMessage({ type: "ready?" });
+    });
+  };
+  return Promise.race([ask(), new Promise<boolean>((r) => setTimeout(() => r(false), timeoutMs))]);
 }
 
 /** 端末のデータを消されにくくする（対応しているブラウザだけ） */
