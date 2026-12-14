@@ -9,7 +9,6 @@ import { isIos, isStandalone, registerServiceWorker } from "../lib/env";
 import { qrSvg } from "../lib/qr";
 import { FamilyView } from "./family";
 import { ProcedureBanner, ProcedureView, type Procedure } from "./procedure";
-import { PushOptIn } from "./push-optin";
 import "../style.css";
 
 // 保護者アプリのホーム：当日のQRを表示する
@@ -314,8 +313,6 @@ function PassView({ pass }: { pass: DevicePass }) {
       ))}
 
       {qrEvents.length === 0 && todayOthers.length === 0 && <div class="notice info">今日は、来校できる行事はありません。</div>}
-
-      <PushOptIn compact />
 
       {upcoming.length > 0 && (
         <>

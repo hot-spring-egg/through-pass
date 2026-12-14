@@ -935,7 +935,6 @@ const ACTION: Record<string, string> = {
   "parent.link_sibling": "保護者：兄弟姉妹の結びつけ",
   "scan.offline": "受付：オフライン用データの取り込み",
   "scan.sync": "受付：オフラインの記録の送信",
-  "push.plan": "通知の送信（自動）",
 };
 
 const ymdJp = (d: string) => {

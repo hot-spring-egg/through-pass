@@ -63,14 +63,14 @@ const Y = Number(today.slice(5, 7)) >= 4 ? Number(today.slice(0, 4)) : Number(to
   await card.locator("button:has-text('変更する')").click();
   await card.locator("text=変更しました").waitFor();
   check((await card.innerText()).includes(`${Y - 3}年4月1日より前`), "changing the period moves the cutoff");
-  await admin.evaluate(() => fetch("/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"));
+  await admin.evaluate(() => fetch("/cdn-cgi/handler/scheduled?cron=0+*+*+*+*"));
   check(sql("SELECT COUNT(*) AS n FROM entries")[0].n === 2, "with 3 years nothing is deleted");
 
   // 1年に戻す → 定期処理で2年前の年度の記録だけ消える
   await card.locator("select[name=retentionYears]").selectOption("1");
   await card.locator("button:has-text('変更する')").click();
   await admin.waitForFunction((y) => document.querySelector("[data-testid=retention]").innerText.includes(`${y}年4月1日より前`), Y - 1);
-  const res = await admin.evaluate(async () => (await fetch("/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*")).status);
+  const res = await admin.evaluate(async () => (await fetch("/cdn-cgi/handler/scheduled?cron=0+*+*+*+*")).status);
   check(res === 200, "scheduled job ran");
   const left = sql("SELECT event_id FROM entries");
   check(left.length === 1 && left[0].event_id === "e_prevprevprevpre", "only records past the retention period are deleted");
@@ -78,7 +78,7 @@ const Y = Number(today.slice(5, 7)) >= 4 ? Number(today.slice(0, 4)) : Number(to
   check(sql("SELECT COUNT(*) AS n FROM events")[0].n === 2, "events themselves are kept");
   const audit = sql("SELECT detail FROM audit_log WHERE action = 'retention.purge'");
   check(audit.length === 1 && JSON.parse(audit[0].detail).entries === 1, "purge is in the audit log");
-  await admin.evaluate(() => fetch("/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"));
+  await admin.evaluate(() => fetch("/cdn-cgi/handler/scheduled?cron=0+*+*+*+*"));
   check(sql("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'retention.purge'")[0].n === 1, "nothing more to delete on the next run");
   await admin.reload();
   await admin.click(".tabs >> text=操作ログ");

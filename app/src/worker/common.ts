@@ -7,10 +7,6 @@ export type Env = {
   SCHOOL_NAME: string;
   ADMIN_ALLOWED_IPS: string;
   SETUP_TOKEN?: string;
-  /** プッシュ通知（VAPID）。`npm run vapid` で作り、秘密鍵は wrangler secret で設定する。未設定なら通知を使わない */
-  VAPID_PUBLIC_KEY?: string;
-  VAPID_PRIVATE_KEY?: string;
-  VAPID_SUBJECT?: string;
 };
 
 export type Role = "sysadmin" | "admin" | "reception";

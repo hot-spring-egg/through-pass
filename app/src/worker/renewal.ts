@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { randomId } from "../shared/b64";
 import { childLabel, sortChildren, type ChildLabel } from "../shared/labels";
-import { parseReminderDays } from "../shared/notify";
 import { planRenewal, type OldChild } from "../shared/renewal";
 import { jstNow, schoolYearOf } from "../shared/time";
 import { audit, fail, insertMany, nowIso, readJson, runBatches, type AppEnv } from "./common";
@@ -30,9 +29,9 @@ type RenewalRow = {
 
 // ---------------------------------------------------------------- 手続き期間
 
-export type ProcedureSettings = { startDates: Record<string, string>; deadline: string; notifyHour: number; reminderDays: number[] };
+export type ProcedureSettings = { startDates: Record<string, string>; deadline: string };
 
-export function validateProcedure(year: number, b: { startDates?: unknown; deadline?: unknown; notifyHour?: unknown; reminderDays?: unknown }): ProcedureSettings {
+export function validateProcedure(year: number, b: { startDates?: unknown; deadline?: unknown }): ProcedureSettings {
   const sd = (b.startDates ?? {}) as Record<string, unknown>;
   const startDates: Record<string, string> = {};
   for (let g = 1; g <= 6; g++) {
@@ -43,36 +42,31 @@ export function validateProcedure(year: number, b: { startDates?: unknown; deadl
   }
   if (!isDate(b.deadline)) fail(400, "bad_procedure", "手続きの締切日を入力してください");
   for (const v of Object.values(startDates)) if (v > b.deadline) fail(400, "bad_procedure", "締切日は、手続き開始日より後にしてください");
-  const notifyHour = b.notifyHour === undefined ? 15 : Number(b.notifyHour);
-  if (!Number.isInteger(notifyHour) || notifyHour < 0 || notifyHour > 23) fail(400, "bad_procedure", "通知の時刻は0〜23時で入力してください");
-  const reminderDays = b.reminderDays === undefined ? [7, 2] : parseReminderDays(b.reminderDays);
-  if (!reminderDays) fail(400, "bad_procedure", "締切前の通知日は「7,2」のように、1〜30の数字をカンマで区切って入力してください");
-  return { startDates, deadline: b.deadline, notifyHour, reminderDays };
+  return { startDates, deadline: b.deadline };
 }
 
 function procedureStatement(db: D1Database, year: number, p: ProcedureSettings): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO procedures (school_year, start_dates, deadline, notify_hour, reminder_days, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (school_year) DO UPDATE SET start_dates = excluded.start_dates, deadline = excluded.deadline,
-         notify_hour = excluded.notify_hour, reminder_days = excluded.reminder_days, updated_at = excluded.updated_at`,
+      `INSERT INTO procedures (school_year, start_dates, deadline, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (school_year) DO UPDATE SET start_dates = excluded.start_dates, deadline = excluded.deadline, updated_at = excluded.updated_at`,
     )
-    .bind(year, JSON.stringify(p.startDates), p.deadline, p.notifyHour, p.reminderDays.join(","), nowIso());
+    .bind(year, JSON.stringify(p.startDates), p.deadline, nowIso());
 }
 
 export async function loadProcedure(db: D1Database, year: number): Promise<ProcedureSettings | null> {
   const r = await db
-    .prepare("SELECT start_dates, deadline, notify_hour, reminder_days FROM procedures WHERE school_year = ?")
+    .prepare("SELECT start_dates, deadline FROM procedures WHERE school_year = ?")
     .bind(year)
-    .first<{ start_dates: string; deadline: string; notify_hour: number; reminder_days: string }>();
-  return r ? { startDates: JSON.parse(r.start_dates), deadline: r.deadline, notifyHour: r.notify_hour, reminderDays: parseReminderDays(r.reminder_days) ?? [] } : null;
+    .first<{ start_dates: string; deadline: string }>();
+  return r ? { startDates: JSON.parse(r.start_dates), deadline: r.deadline } : null;
 }
 
 /** 手続き期間の初期値：始業式 4月6日・入学式 4月7日・締切 4月30日（管理画面で変更する） */
 function defaultProcedure(year: number): ProcedureSettings {
   const startDates: Record<string, string> = { "1": `${year}-04-07` };
   for (let g = 2; g <= 6; g++) startDates[String(g)] = `${year}-04-06`;
-  return { startDates, deadline: `${year}-04-30`, notifyHour: 15, reminderDays: [7, 2] };
+  return { startDates, deadline: `${year}-04-30` };
 }
 
 // ---------------------------------------------------------------- 年度更新
@@ -316,18 +310,6 @@ yearAdmin.get("/procedures/:year", async (c) => {
   // 家族の数（兄弟姉妹を重ねて数えない）
   const allFamilies = new Set(kids.map((k) => k.family_id));
   const doneFamilies = [...allFamilies].filter((f) => state(f) === "done").length;
-  // 通知を受け取れる家族の数
-  const push = await db
-    .prepare(
-      `SELECT COUNT(DISTINCT s.family_id) AS families FROM push_subscriptions p JOIN guardian_slots s ON s.id = p.slot_id
-        WHERE s.status = 'active' AND s.family_id IN (SELECT family_id FROM children WHERE school_year = ?)`,
-    )
-    .bind(year)
-    .first<{ families: number }>();
-  const { results: runs } = await db
-    .prepare("SELECT kind, run_date, devices FROM push_runs WHERE run_date >= ? ORDER BY run_date DESC, kind LIMIT 20")
-    .bind(`${year}-04-01`)
-    .all<{ kind: string; run_date: string; devices: number }>();
   return c.json({
     year,
     settings: settings ?? defaultProcedure(year),
@@ -336,7 +318,6 @@ yearAdmin.get("/procedures/:year", async (c) => {
     total,
     families: allFamilies.size,
     doneFamilies,
-    push: { enabled: !!(c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY), families: push?.families ?? 0, runs },
   });
 });
 
