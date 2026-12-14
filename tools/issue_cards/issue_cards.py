@@ -16,7 +16,8 @@
     1,4,8,A001
     5,1,3,
 
-    兄弟グループ: 兄弟姉妹で同じ値を入れる（値は何でもよい）。空欄なら1人で1家族。
+    兄弟グループ: 省略可（通常は空欄）。兄弟姉妹の結びつけは保護者がアプリで行う。
+                  あらかじめ分かっている場合だけ、兄弟姉妹で同じ値を入れる。
 
 出力（--out の下）:
     import/  アプリに取り込むCSV（登録コードはハッシュのみ。平文は含まない）
@@ -279,7 +280,9 @@ def draw_card(c: canvas.Canvas, font: str, fam: Family, slot: Slot, col: int, ro
         "・登録が終わったら「ホーム画面に追加」をしてください",
         "・このカード1枚につき、スマホ1台だけ登録できます",
         "・機種変更の前に、古いスマホのアプリで引き継ぎをしてください",
-        "・このカードは他人に渡さず、登録後は破棄してください",
+        "・兄弟姉妹がいる場合、下の子のカードは登録せずに、上の子のカードで",
+        "  登録したアプリの「兄弟姉妹を追加」で読み取ってください",
+        "・このカードは他人に渡さず、使い終わったら破棄してください",
     ]
     c.setFont(font, 7.3)
     ny = qr_y - 11
@@ -311,7 +314,10 @@ def draw_checklist(c: canvas.Canvas, font: str, grade: int, klass: str, year: in
     c.drawString(margin, y, f"このクラスの児童: {class_size}人　/　このクラスで配る家族: {len(delivered)}家族"
                             f"（1家族6枚・{len(delivered) * SLOTS_PER_FAMILY}枚）")
     y -= 13
-    c.drawString(margin, y, "兄弟姉妹がいる家族には、在校している最上級の子に配ります。")
+    if any(len(f.children) > 1 for f in delivered) or via_sibling:
+        c.drawString(margin, y, "兄弟グループが入力された家族には、在校している最上級の子に配ります。")
+    else:
+        c.drawString(margin, y, "児童1人につき1ページ（6枚）を配ります。兄弟姉妹の結びつけは保護者がアプリで行います。")
     y -= 22
 
     col_x = [margin, margin + 22 * mm, margin + 120 * mm]
@@ -437,7 +443,7 @@ def main() -> None:
     ps = sub.add_parser("sample", help="動作確認用のダミー名簿を作る")
     ps.add_argument("--children", type=int, default=800)
     ps.add_argument("--classes", type=int, default=4, help="1学年あたりの学級数")
-    ps.add_argument("--sibling-rate", type=float, default=0.3, help="兄弟姉妹がいる児童の割合")
+    ps.add_argument("--sibling-rate", type=float, default=0.0, help="兄弟姉妹がいる児童の割合")
     ps.add_argument("--seed", type=int, default=1)
     ps.add_argument("--out", type=Path, default=Path("sample_roster.csv"))
 
