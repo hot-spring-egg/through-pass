@@ -304,14 +304,14 @@ admin.get("/events/:id/entries.csv", async (c) => {
   const year = Number(e.date.slice(0, 4)) - (Number(e.date.slice(5, 7)) < 4 ? 1 : 0);
   const { results } = await c.env.DB
     .prepare(
-      `SELECT en.entered_at, en.exited_at, en.override, g.slot_no,
+      `SELECT en.entered_at, en.exited_at, en.override, en.offline, g.slot_no,
               (SELECT group_concat(grade || '-' || class || '-' || number, ' ') FROM children ch WHERE ch.family_id = en.family_id AND ch.school_year = ?) AS kids
-         FROM entries en JOIN guardian_slots g ON g.id = en.slot_id WHERE en.event_id = ? ORDER BY en.id`,
+         FROM entries en JOIN guardian_slots g ON g.id = en.slot_id WHERE en.event_id = ? ORDER BY en.entered_at, en.id`,
     )
     .bind(year, id)
-    .all<{ entered_at: string; exited_at: string | null; override: number; slot_no: number; kids: string | null }>();
-  const lines = ["児童（年-組-番号）,家族番号,入場,退場,職員判断"];
-  for (const r of results) lines.push([r.kids ?? "", r.slot_no, r.entered_at, r.exited_at ?? "", r.override ? "あり" : ""].join(","));
+    .all<{ entered_at: string; exited_at: string | null; override: number; offline: number; slot_no: number; kids: string | null }>();
+  const lines = ["児童（年-組-番号）,家族番号,入場,退場,職員判断,オフライン"];
+  for (const r of results) lines.push([r.kids ?? "", r.slot_no, r.entered_at, r.exited_at ?? "", r.override ? "あり" : "", r.offline ? "あり" : ""].join(","));
   await audit(c, "event.export", { id });
   return new Response("﻿" + lines.join("\r\n"), {
     headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="entries_${id}.csv"` },

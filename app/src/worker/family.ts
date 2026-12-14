@@ -71,7 +71,7 @@ export async function eventTimeSlots(db: D1Database, eventIds: string[]): Promis
 
 export async function familyEntries(db: D1Database, eventId: string, familyId: string): Promise<EntryRecord[]> {
   const { results } = await db
-    .prepare("SELECT slot_id AS slotId, entered_at AS enteredAt, exited_at AS exitedAt FROM entries WHERE event_id = ? AND family_id = ? ORDER BY id")
+    .prepare("SELECT slot_id AS slotId, entered_at AS enteredAt, exited_at AS exitedAt FROM entries WHERE event_id = ? AND family_id = ? ORDER BY entered_at, id")
     .bind(eventId, familyId)
     .all<EntryRecord>();
   return results;

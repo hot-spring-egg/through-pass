@@ -2,6 +2,7 @@ import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, errorText } from "../lib/api";
+import { clearOfflineData } from "../lib/offline-store";
 import "../style.css";
 
 // 職員：初期設定・招待の受け入れ・ログイン
@@ -87,6 +88,7 @@ function Staff() {
   const doLogout = () =>
     run(async () => {
       await api("/api/staff/logout", { body: {} });
+      await clearOfflineData().catch(() => {});
       setMe(null);
       setMode("login");
     });

@@ -8,6 +8,7 @@ import { qrSvg } from "../lib/qr";
 import { useAsync } from "../lib/use-async";
 import { CardsTab, PrintContext, useIssuer } from "./admin-cards";
 import { ProcedureTab, RenewalTab } from "./admin-year";
+import { clearOfflineData } from "../lib/offline-store";
 import "../style.css";
 
 // 管理画面
@@ -882,6 +883,9 @@ const ACTION: Record<string, string> = {
   "parent.invite": "保護者：家族の招待",
   "parent.transfer": "保護者：機種変更の引き継ぎ",
   "parent.link_sibling": "保護者：兄弟姉妹の結びつけ",
+  "scan.offline": "受付：オフライン用データの取り込み",
+  "scan.sync": "受付：オフラインの記録の送信",
+  "push.plan": "通知の送信（自動）",
 };
 
 function AuditTab() {
@@ -953,6 +957,7 @@ function Admin() {
           class="secondary"
           onClick={async () => {
             await api("/api/staff/logout", { body: {} });
+            await clearOfflineData().catch(() => {});
             location.href = "/staff";
           }}
         >

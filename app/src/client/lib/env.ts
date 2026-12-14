@@ -19,7 +19,18 @@ export function isIos(): boolean {
 }
 
 export function registerServiceWorker() {
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  // 安全な接続（https、または開発中の localhost）でだけ動く
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then(() => navigator.serviceWorker.ready)
+      .then((reg) => {
+        // 今の画面と、使っているスクリプト・スタイルをキャッシュしてもらう
+        const files = [...document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>("script[src], link[rel=stylesheet], link[rel=modulepreload]")].map(
+          (el) => (el instanceof HTMLScriptElement ? el.src : el.href),
+        );
+        reg.active?.postMessage({ type: "cache", urls: [location.pathname, ...files] });
+      })
+      .catch(() => {});
   }
 }

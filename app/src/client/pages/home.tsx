@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ChildWindow } from "../../shared/judge";
-import { formatJpDate, formatJstStamp } from "../../shared/time";
+import { formatJpDate, formatJstStamp, jstNow, toMinutes } from "../../shared/time";
 import { TOKEN_REFRESH_SEC } from "../../shared/token";
 import { ApiError, errorText } from "../lib/api";
 import { listPasses, makePassToken, nowSec, removePass, setServerTime, signedApi, type DevicePass } from "../lib/device";
@@ -26,6 +26,49 @@ const STATE_TEXT: Record<ChildWindow["state"], string> = {
 };
 
 const formatDate = formatJpDate;
+
+// ---- 通信できないときのための保存（このスマホの中だけ。今日の分だけ使う） ----
+
+type CachedMe = { date: string; savedAt: number; offset: number; me: Me };
+const cacheKey = (slotId: string) => `through-pass:me:${slotId}`;
+
+function saveCache(slotId: string, me: Me) {
+  try {
+    const c: CachedMe = { date: jstNow().date, savedAt: Date.now(), offset: me.serverTime - Math.floor(Date.now() / 1000), me };
+    localStorage.setItem(cacheKey(slotId), JSON.stringify(c));
+  } catch {}
+}
+
+function forgetCache(slotId: string) {
+  try {
+    localStorage.removeItem(cacheKey(slotId));
+  } catch {}
+}
+
+/** 今日保存した内容。QRを出す行事は、今の時刻で決め直す */
+function restoreCache(slotId: string): { me: Me; serverNow: number; savedHhmm: string } | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(cacheKey(slotId)) ?? "null") as CachedMe | null;
+    if (!c) return null;
+    const serverNow = Math.floor(Date.now() / 1000) + c.offset;
+    const now = jstNow(new Date(serverNow * 1000));
+    if (c.date !== now.date) return null;
+    const stateOf = (w: ChildWindow): ChildWindow["state"] => {
+      const open = toMinutes(w.entryOpen);
+      const exit = toMinutes(w.exitTime);
+      const close = w.entryClose ? toMinutes(w.entryClose) : exit;
+      return now.minutes < open ? "before" : now.minutes >= exit ? "ended" : now.minutes >= close ? "late" : "open";
+    };
+    const events = c.me.events.map((e) => {
+      if (!e.today) return e;
+      const windows = e.windows.map((w) => ({ ...w, state: stateOf(w) }));
+      return { ...e, windows, showQr: windows.some((w) => w.state === "open" || w.state === "late") };
+    });
+    return { me: { ...c.me, events }, serverNow, savedHhmm: jstNow(new Date(c.savedAt)).hhmm };
+  } catch {
+    return null;
+  }
+}
 
 /** 事前申込（参加する／しない）。家族で1件なので、家族のだれが答えても同じ */
 function RsvpBox({ pass, event, onChange }: { pass: DevicePass; event: EventItem; onChange: (r: Rsvp) => void }) {
@@ -162,9 +205,19 @@ function PassView({ pass }: { pass: DevicePass }) {
         setServerTime(m.serverTime);
         setMe(m);
         setError(null);
+        saveCache(pass.slotId, m);
       } catch (e) {
         if (!alive) return;
         const disabled = e instanceof ApiError && (e.code === "slot_disabled" || e.code === "unknown_device");
+        if (disabled) forgetCache(pass.slotId);
+        // 学校で電波が弱いとき：今日読み込んだ内容があれば、それでQRを出す（QRはこのスマホの鍵で作るので通信は不要）
+        const cached = !(e instanceof ApiError) ? restoreCache(pass.slotId) : null;
+        if (cached) {
+          setServerTime(cached.serverNow);
+          setMe(cached.me);
+          setError({ text: `通信できないため、今日 ${cached.savedHhmm} に読み込んだ内容を表示しています。QRはこのまま使えます。`, disabled: false });
+          return;
+        }
         setError({ text: errorText(e), disabled });
       }
     }
