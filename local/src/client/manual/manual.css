@@ -117,27 +117,69 @@
 .manual .scroll:has(table){break-inside:avoid}
 }
 @media print{main.wide:has(.manual){padding:0;max-width:none}}
+
+/* 保護者向け（画面の写真が中心。文字は少なく） */
+.manual.parent{font-size:17px}
+.manual.parent .pg-hero{padding-block:22px}
+.manual.parent .pg-hero h1{font-size:clamp(30px,5vw,44px)}
+.manual.parent .pg-say{font-size:20px;line-height:1.6;margin:10px 0 0}
+.manual.parent .pg-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.manual.parent .pg-h small{font-size:16px;font-weight:700;color:var(--blue);background:var(--pale);padding:4px 12px;border-radius:999px}
+.manual.parent .pg-num{width:44px;height:44px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:24px;flex:none}
+.manual.parent .pg-row{display:flex;align-items:flex-start;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.manual.parent .pg-arrow{font-size:34px;font-weight:900;color:var(--blue);align-self:center}
+.manual.parent .pg-fig{margin:0;position:relative;text-align:center}
+.manual.parent .pg-fig img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+.manual.parent .pg-card{width:min(300px,100%)}
+.manual.parent .pg-phone{width:min(200px,100%)}
+.manual.parent .pg-home{width:min(210px,100%)}
+.manual.parent .pg-phone img{border:6px solid #1c2433;border-radius:20px}
+.manual.parent .pg-shot{position:relative}
+.manual.parent .pg-call{position:absolute;right:-14px;background:var(--sun);color:#14213d;font-weight:900;font-size:14px;padding:4px 10px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap}
+.manual.parent .pg-call::before{content:"";position:absolute;left:-8px;top:50%;margin-top:-6px;border:6px solid transparent;border-right:8px solid var(--sun);border-left:0}
+.manual.parent .pg-step{position:absolute;left:-10px;top:-12px;z-index:1;width:40px;height:40px;border-radius:50%;background:var(--blue);color:#fff;font-weight:900;font-size:22px;display:grid;place-items:center}
+.manual.parent figcaption{margin-top:8px;font-size:17px;line-height:1.45}
+.manual.parent .pg-tip{border:2px dashed var(--blue);border-radius:12px;padding:26px 12px 14px;background:var(--pale);text-align:left}
+.manual.parent .pg-tip p{margin:0 0 4px;font-size:15px;line-height:1.45}
+.manual.parent .pg-tip p:first-child{font-size:18px;margin-bottom:8px}
+.manual.parent .pg-tip .pg-os{font-weight:900;color:var(--blue);margin-top:8px}
+.manual.parent .pg-notes{margin:14px 0 0;padding-left:1.2em;font-size:16px}
+.manual.parent .pg-day{display:flex;gap:34px;align-items:center;flex-wrap:wrap}
+.manual.parent .pg-big{width:min(230px,100%)}
+.manual.parent .pg-list{flex:1 1 260px;margin:0;padding-left:1.4em;font-size:19px}
+.manual.parent .pg-list li{margin:0 0 14px}
+.manual.parent .pg-list span{display:block;font-size:15px;color:var(--mute)}
+.manual.parent .pg-asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+.manual.parent .pg-asks p{margin:0;background:#fff;border-radius:12px;padding:12px 14px}
+.manual.parent .pg-asks b{display:block;font-size:19px}
+.manual.parent .pg-asks span,.manual.parent .pg-faq span{font-size:15px}
+.manual.parent .pg-faq{display:grid;gap:8px}
+.manual.parent .pg-faq p{margin:0;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.manual.parent .pg-faq b{display:block;font-size:17px}
 @media print{
-.manual.parent{font-size:9.5pt;line-height:1.6}
-.manual.parent .band{padding:4mm 7mm}
+.manual.parent{font-size:11pt}
+.manual.parent .band{padding:6mm 9mm}
+.manual.parent .pg-hero{padding:6mm 9mm}
 .manual.parent h1{font-size:24pt}
-.manual.parent .hero h1 .sub{font-size:14pt;margin-top:4px}
-.manual.parent h2{font-size:14pt;margin-bottom:6px}
-.manual.parent h3{font-size:11pt}
-.manual.parent .lead,.manual.parent .hero .lead{font-size:10pt}
-.manual.parent .big{font-size:12pt}
-.manual.parent .pic{max-width:62%;margin:8px auto 0;padding:6px}
-.manual.parent ol.steps{grid-template-columns:1fr 1fr;gap:6px}
-.manual.parent ol.steps>li{padding:8px 10px;grid-template-columns:30px minmax(0,1fr);gap:8px}
-.manual.parent ol.steps>li::before{width:30px;height:30px;font-size:15px}
-.manual.parent ol.steps b{font-size:10.5pt}
-.manual.parent dl.qa{grid-template-columns:1fr 1fr;gap:6px}
-.manual.parent dl.qa div{padding:8px 10px}
-.manual.parent dl.qa dt{font-size:10.5pt}
-.manual.parent .grid{gap:8px}
-.manual.parent .box{padding:10px 12px}
-.manual.parent .never span,.manual.parent .only span{padding:4px 10px}
-.manual.parent .never,.manual.parent .only{margin:6px 0;gap:6px}
-.manual.parent .key ol{font-size:10pt}
-.manual.parent .key li{margin:2px 0}
+.manual.parent h2{font-size:16pt;margin-bottom:4px}
+.manual.parent .pg-say{font-size:13pt}
+.manual.parent .pg-card{width:58mm}
+.manual.parent .pg-phone{width:47mm}
+.manual.parent .pg-home{width:40mm}
+.manual.parent .pg-big{width:62mm}
+.manual.parent figcaption{font-size:11pt}
+.manual.parent .pg-list{font-size:13pt}
+.manual.parent .pg-call{font-size:9pt}
+.manual.parent .pg-tip p{font-size:9.5pt}
+.manual.parent .pg-tip p:first-child{font-size:11pt}
+.manual.parent .pg-notes,.manual.parent .pg-asks span,.manual.parent .pg-faq span,.manual.parent .pg-list span{font-size:10pt}
+.manual.parent .pg-asks b{font-size:12pt}
+.manual.parent .pg-fig,.manual.parent .pg-day,.manual.parent .pg-asks,.manual.parent .pg-faq{break-inside:avoid}
 }
+@media print{.manual.parent .pg-row{flex-wrap:nowrap;gap:6px}.manual.parent .pg-arrow{font-size:22pt}}
+@media print{.manual.parent .pg-page{break-before:page}.manual.parent .pg-notes{font-size:11pt;margin-top:8mm}.manual.parent .pg-day{gap:12mm}}
+.manual.parent .pg-safe .never span{font-size:18px}
+.manual.parent .pg-sub{font-size:16px;margin:6px 0 0}
+.manual.parent .pg-sample{color:var(--mute);font-size:14px}
+@media print{.manual.parent .pg-safe{padding-top:2mm}.manual.parent .pg-safe .never span{font-size:12pt}.manual.parent .pg-sub{font-size:11pt}.manual.parent .pg-sample{font-size:9pt}}
+@media print{body:has(.manual){background:#fff}}

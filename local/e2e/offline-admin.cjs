@@ -123,7 +123,9 @@ async function readSvgQr(page, selector) {
     // 保護者向けの案内：A4 2ページ（両面1枚）で配れる
     await admin.click("[data-testid=manual-parent]");
     await admin.waitForSelector("[data-testid=manual] .parent");
-    check((await admin.innerText("[data-testid=manual]")).includes("個人情報は登録しません"), "parent guide is shown");
+    check((await admin.innerText("[data-testid=manual]")).includes("登録しないもの"), "parent guide is shown");
+    const imgs = await admin.$$eval("[data-testid=manual] img", (els) => els.map((e) => e.complete && e.naturalWidth > 0));
+    check(imgs.length === 3 && imgs.every(Boolean), "parent guide shows the app screenshots (inside the offline file)");
     await admin.emulateMedia({ media: "print" });
     const ppdf = await admin.pdf({ preferCSSPageSize: true, printBackground: true });
     await admin.emulateMedia({ media: "screen" });

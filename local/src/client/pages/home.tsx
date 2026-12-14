@@ -100,8 +100,9 @@ function App() {
   useEffect(() => {
     registerServiceWorker();
     requestPersistentStorage();
-    (async () => {
-      // カードのQRから開いたとき（# の後ろにカードの中身がある）
+    // カードのQRから開いたとき（# の後ろにカードの中身がある）。
+    // すでに開いている画面でもう1枚読み取ったときは # だけが変わるので、hashchange でも読む。
+    const readCard = async () => {
       const hash = location.hash;
       if (hash.startsWith("#k=")) {
         history.replaceState(null, "", location.pathname + location.search); // 履歴にカードの中身を残さない
@@ -119,7 +120,11 @@ function App() {
         }
       }
       await reload();
-    })().catch((e) => setNotice({ kind: "ng", text: (e as Error).message }));
+    };
+    const run = () => readCard().catch((e) => setNotice({ kind: "ng", text: (e as Error).message }));
+    run();
+    window.addEventListener("hashchange", run);
+    return () => window.removeEventListener("hashchange", run);
   }, []);
 
   const app = inAppBrowser();
