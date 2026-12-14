@@ -1,18 +1,22 @@
 import { defineConfig } from "vite";
-import { cloudflare } from "@cloudflare/vite-plugin";
 import preact from "@preact/preset-vite";
 import { resolve } from "node:path";
 
+// 画面（クライアント）だけを vite でビルドし、dist/ に出力する。
+// Worker（API）は wrangler がビルドして、dist/ を静的ファイルとして配信する。
+const root = import.meta.dirname;
+
 export default defineConfig({
-  plugins: [preact(), cloudflare()],
+  plugins: [preact()],
   build: {
+    outDir: "dist",
     rollupOptions: {
       input: {
-        index: resolve(__dirname, "index.html"),
-        join: resolve(__dirname, "join.html"),
-        scan: resolve(__dirname, "scan.html"),
-        admin: resolve(__dirname, "admin.html"),
-        staff: resolve(__dirname, "staff.html"),
+        index: resolve(root, "index.html"),
+        join: resolve(root, "join.html"),
+        scan: resolve(root, "scan.html"),
+        admin: resolve(root, "admin.html"),
+        staff: resolve(root, "staff.html"),
       },
     },
   },

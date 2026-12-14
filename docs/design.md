@@ -1,4 +1,4 @@
-# through-pass 設計書（v0.10）
+# through-pass 設計書（v0.11）
 
 小学校の行事で来校する保護者が、スマホに表示した動的QRを受付で職員に読み取ってもらい、入校できることを確認するためのアプリ。
 
@@ -254,7 +254,7 @@ entries             入退校記録
 
 ## 11. 未決事項
 
-- [ ] 技術スタック（案：PWA＋Cloudflare Workers / D1、または PWA＋Supabase）
+- [x] 技術スタック：PWA＋Cloudflare Workers / D1（`app/`）。職員の認証はパスキー
 - [ ] 入校記録の保存期間
 
 ## 12. 職員管理画面と年度更新
