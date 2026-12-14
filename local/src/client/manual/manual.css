@@ -210,3 +210,43 @@
 .manual .res{grid-template-columns:repeat(3,minmax(0,1fr))}
 .manual .res p{font-size:9pt}
 }
+/* 保護者向け：ホーム画面に追加する（iPhone / Android） */
+.manual.parent .pg-why{margin:8px 0 0;font-size:16px}
+.manual.parent .pg-os2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:12px}
+.manual.parent .pg-osbox{border:2px solid var(--line);border-radius:14px;padding:12px 16px;background:#fff}
+.manual.parent .pg-osname{margin:0 0 6px;font-weight:900;font-size:19px;color:var(--blue)}
+.manual.parent .pg-osbox ol{margin:0;padding-left:1.4em}
+.manual.parent .pg-osbox li{margin:6px 0;font-size:16px;line-height:1.55}
+.manual.parent .pg-osbox li::marker{font-weight:900;color:var(--blue)}
+.manual.parent .pg-osbox small{color:var(--mute);font-size:13.5px}
+.manual.parent .pg-key{display:inline-flex;align-items:center;gap:3px;border:1.5px solid var(--blue);color:var(--blue);border-radius:8px;padding:0 7px;font-weight:700;white-space:nowrap;background:var(--pale)}
+.manual.parent .pg-ico{width:1.25em;height:1.25em;fill:currentColor}
+@media print{.manual.parent .pg-add{padding-top:2mm;padding-bottom:2mm}.manual.parent .pg-why{font-size:10pt}.manual.parent .pg-os2{grid-template-columns:1fr 1fr;gap:4mm;margin-top:2mm}.manual.parent .pg-osbox{padding:2mm 3mm;break-inside:avoid}.manual.parent .pg-osname{font-size:12pt;margin-bottom:1mm}.manual.parent .pg-osbox li{font-size:9.5pt;margin:1.2mm 0;line-height:1.45}.manual.parent .pg-osbox small{font-size:8pt}.manual.parent .pg-add .pg-notes{font-size:9.5pt;margin-top:2mm}}
+/* 保護者向け：1枚（両面）に収める。表＝登録とホーム画面への追加、裏＝個人情報と行事の日 */
+@media print{
+.manual.parent .band{padding:4mm 8mm}
+.manual.parent .pg-hero{padding:4mm 8mm}
+.manual.parent h1{font-size:20pt}
+.manual.parent .pg-say{font-size:11.5pt}
+.manual.parent .pg-card{width:50mm}
+.manual.parent .pg-phone{width:36mm}
+.manual.parent .pg-home{width:36mm}
+.manual.parent .pg-big{width:50mm}
+.manual.parent figcaption{font-size:10pt}
+.manual.parent .pg-notes{margin-top:2mm}
+.manual.parent .pg-day{gap:8mm}
+.manual.parent .pg-safe .only span{font-size:12pt}
+.manual.parent .pg-safe .never span{font-size:10pt}
+.manual.parent .pg-label{font-size:11pt;margin-top:2mm}
+.manual.parent .pg-sub{font-size:10pt;margin:1mm 0 0}
+.manual.parent .band{padding:3mm 8mm}
+.manual.parent .pg-safe .only,.manual.parent .pg-safe .never{margin:1.5mm 0;gap:2mm}
+.manual.parent .pg-safe .only span,.manual.parent .pg-safe .never span{padding:1mm 4mm}
+.manual.parent .pg-big{width:44mm}
+.manual.parent .pg-faq{grid-template-columns:1fr 1fr;gap:3mm}
+.manual.parent .pg-faq p{padding:2mm 3mm}
+.manual.parent .pg-faq b{font-size:11pt}
+.manual.parent .pg-asks{margin-top:2mm}
+.manual.parent .pg-add .pg-notes li{margin:0.5mm 0}
+.manual.parent .pg-osbox li{margin:0.8mm 0}
+}
