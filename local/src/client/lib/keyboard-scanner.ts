@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 // USB・Bluetooth のバーコードリーダーは、読み取った文字をキーボードとして素早く打ち込む。
 // 文字入力欄の外で、短い間隔で続けて打ち込まれた文字をまとめて受け取る。
@@ -12,7 +12,8 @@ const NOT_TEXT = new Set(["checkbox", "radio", "button", "submit", "reset", "fil
 export function useKeyboardScanner(onText: (text: string) => void, enabled: boolean) {
   const cb = useRef(onText);
   cb.current = onText;
-  useEffect(() => {
+  // 画面に出た時点で受け付けられるよう、描画と同時に（useLayoutEffect で）聞き始める
+  useLayoutEffect(() => {
     if (!enabled) return;
     let buf = "";
     let last = 0;

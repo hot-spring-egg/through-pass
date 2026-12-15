@@ -145,7 +145,7 @@ button.link {
 .paper-notes { text-align: left; font-size: 11pt; line-height: 1.7; margin: 10mm auto 0; max-width: 150mm; }
 
 /* サーバーなし版：登録カード（1人1ページ、保護者用6枚） */
-.card-print .sheet-head { height: 18mm; padding: 5mm 10mm 0; box-sizing: border-box; font-size: 10pt; }
+.card-print .sheet-head { height: 18mm; padding: 4mm 10mm 0; overflow: hidden; box-sizing: border-box; font-size: 10pt; }
 .card-print .sheet .cards { grid-template-rows: repeat(3, 93mm); }
 code { background: #eef0f3; padding: 0 4px; border-radius: 4px; }
 
@@ -220,3 +220,4 @@ code { background: #eef0f3; padding: 0 4px; border-radius: 4px; }
   main.rc-setup textarea { min-height: 56px; }
   main.rc-setup .notice { margin: 8px 0; padding: 8px 12px; }
 }
+.reg-notes .reg-sib { font-size: 7.4pt; }

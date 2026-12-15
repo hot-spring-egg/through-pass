@@ -250,3 +250,15 @@
 .manual.parent .pg-add .pg-notes li{margin:0.5mm 0}
 .manual.parent .pg-osbox li{margin:0.8mm 0}
 }
+/* 保護者向け：きょうだいは同じ保護者番号 */
+.manual.parent .pg-sib{margin-top:12px;border:2px solid var(--gold,#e0a100);background:#fff8e1;border-radius:12px;padding:10px 14px}
+.manual.parent .pg-sib p{margin:0}
+.manual.parent .pg-sib-h{font-size:18px;font-weight:700}
+.manual.parent .pg-sib-h b{color:#b3261e}
+.manual.parent .pg-sib-ex{margin-top:6px!important;font-size:15px}
+.manual.parent .pg-sib-ex span{display:inline-block;background:#1c2433;color:#fff;border-radius:6px;padding:0 8px;margin-right:8px;font-size:13px}
+.manual.parent .pg-sib-ex b{color:#b3261e}
+.manual.parent .pg-sib-note{margin-top:4px!important;font-size:14px;color:var(--mute)}
+@media print{.manual.parent .pg-sib{margin-top:2mm;padding:2mm 4mm;break-inside:avoid}.manual.parent .pg-sib-h{font-size:11.5pt}.manual.parent .pg-sib-ex{font-size:10pt;margin-top:1mm!important}.manual.parent .pg-sib-note{font-size:9pt;margin-top:0.5mm!important}}
+@media print{.manual.parent .pg-card{width:46mm}.manual.parent .pg-row .pg-phone{width:31mm}.manual.parent .pg-home{width:34mm}.manual.parent .pg-hero{padding:3mm 8mm}.manual.parent .pg-row+.pg-notes{margin-top:1mm}}
+@media print{.manual.parent .pg-big{width:40mm}.manual.parent .pg-faq b{font-size:10pt}.manual.parent .pg-faq p{padding:1.5mm 3mm}.manual.parent .pg-faq span{font-size:9pt}.manual.parent .pg-asks span{font-size:9.5pt}}
