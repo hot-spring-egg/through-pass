@@ -198,6 +198,10 @@ async function scanResult(page, name) {
     await parent.waitForSelector("text=登録しました");
     check((await parent.innerText("[data-testid=notice]")).includes("3年1組1番 保護者1"), "parent 1 registered");
     check(!parent.url().includes("#"), "card content is removed from the address bar");
+    check(
+      /あと\d+秒で新しいQRに変わります/.test(await parent.innerText("[data-testid=countdown]")) && (await parent.locator(".countdown .countdown-pen").count()) === 1,
+      "pass shows the seconds left and a pencil at the tip of the gauge",
+    );
     await parent.locator("[data-testid=pass-qr] svg").waitFor();
     await parent.screenshot({ path: `${S}/shots/parent1.png` });
     const p1video = await toY4m(parent.locator("[data-testid=pass-qr]"), "p1");

@@ -40,6 +40,8 @@ async function readSvgQr(page, selector) {
 }
 
 (async () => {
+  // ほかのテストが dist を作り直していて、ファイル版がないときは作る
+  if (!fs.existsSync(FILE)) require("child_process").execSync("npm run build", { cwd: path.resolve(__dirname, ".."), stdio: "ignore", env: { ...process.env, VITE_APP_URL: process.env.VITE_APP_URL || "https://example.github.io/through-pass/" } });
   check(fs.existsSync(FILE), "dist/admin-offline.html exists");
   const html = fs.readFileSync(FILE, "utf8");
   check(!/<(script|link)[^>]+(src|href)=/.test(html), "the file loads no other files");

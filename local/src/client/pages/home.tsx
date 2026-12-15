@@ -37,9 +37,19 @@ function PassQr({ pass }: { pass: StoredPass }) {
   return (
     <>
       <div class="qr" data-testid="pass-qr" dangerouslySetInnerHTML={{ __html: svg }} />
+      {/* 残り時間のゲージ。先端の鉛筆が動くので、時間が進んでいることが分かる */}
       <div class="countdown" aria-hidden="true">
-        <div style={{ width: `${(left / PASS_REFRESH_SEC) * 100}%` }} />
+        <div style={{ width: `${(left / PASS_REFRESH_SEC) * 100}%` }}>
+          <svg class="countdown-pen" viewBox="0 0 24 24">
+            <path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z" fill="#f2b705" stroke="#1c2433" stroke-width="1.4" stroke-linejoin="round" />
+            <path d="M14.4 6.2l3.4 3.4" stroke="#1c2433" stroke-width="1.4" />
+            <path d="M4 20l1.2-4.6 3.4 3.4z" fill="#1c2433" />
+          </svg>
+        </div>
       </div>
+      <p class="countdown-text" data-testid="countdown">
+        あと<b>{left}</b>秒で新しいQRに変わります
+      </p>
       <p class="muted center small">QRは{PASS_REFRESH_SEC}秒ごとに変わります（スクリーンショットは使えません）</p>
     </>
   );

@@ -52,8 +52,12 @@ label.field > span { display: block; font-size: 0.9rem; color: var(--muted); mar
 .notice.info { background: #e8f0fc; color: #1d3f75; }
 .qr { background: #fff; padding: 12px; border-radius: 12px; border: 1px solid var(--line); max-width: 320px; margin: 12px auto; }
 .qr svg { display: block; width: 100%; height: auto; }
-.countdown { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; max-width: 320px; margin: 0 auto; }
-.countdown > div { height: 100%; background: var(--primary); transition: width 1s linear; }
+.countdown { position: relative; height: 10px; background: var(--line); border-radius: 5px; max-width: 320px; margin: 22px auto 0; }
+.countdown > div { position: relative; height: 100%; background: var(--primary); border-radius: 5px; transition: width 1s linear; }
+/* 鉛筆の先がゲージの先端に来るように置く */
+.countdown-pen { position: absolute; right: -25px; top: -20px; width: 30px; height: 30px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
+.countdown-text { text-align: center; margin: 8px 0 0; font-size: 0.95rem; }
+.countdown-text b { font-size: 1.25em; color: var(--primary); display: inline-block; min-width: 1.6em; }
 table { border-collapse: collapse; width: 100%; background: var(--card); }
 th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; font-size: 0.92rem; vertical-align: top; }
 th { color: var(--muted); font-weight: 600; }
