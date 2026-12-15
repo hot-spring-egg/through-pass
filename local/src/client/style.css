@@ -11,7 +11,8 @@
   --warn-bg: #fff3d6;
   --ng: #b42318;
   --ng-bg: #fde7e5;
-  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  /* 漢字が中国語の字形にならないよう、日本語のフォントを先に並べる */
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Meiryo", sans-serif;
   color: var(--fg);
   background: var(--bg);
   line-height: 1.6;
@@ -147,7 +148,7 @@ button.link {
 /* サーバーなし版：登録カード（1人1ページ、保護者用6枚） */
 .card-print .sheet-head { height: 18mm; padding: 4mm 10mm 0; overflow: hidden; box-sizing: border-box; font-size: 10pt; }
 .card-print .sheet .cards { grid-template-rows: repeat(3, 93mm); }
-code { background: #eef0f3; padding: 0 4px; border-radius: 4px; }
+code { font-family: ui-monospace, "Courier New", "Noto Sans Mono CJK JP", "Noto Sans CJK JP", monospace; background: #eef0f3; padding: 0 4px; border-radius: 4px; }
 
 /* 受付の画面。横長の画面（Chromebook など）では、スクロールしなくても全部見えるようにする */
 .rc-mode { margin-top: 8px; }
