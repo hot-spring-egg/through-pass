@@ -1,5 +1,6 @@
 import { isClass, isGrade, isGuardianSlot, isNumber, type Seat } from "./roster";
 import { isHhmm, schoolYearOf, toMinutes } from "./time";
+import { MAX_GUARDIANS_PER_CHILD } from "../school";
 
 // 行事の設定。管理画面で作り、学校の鍵で署名して受付の端末に読み込ませる。
 
@@ -85,7 +86,7 @@ export function validateEvent(e: EventConfig): string | null {
   if (typeof e.id !== "string" || !/^[a-z0-9]{4,32}$/.test(e.id)) return "行事のIDが正しくありません";
   if (typeof e.name !== "string" || !e.name.trim() || e.name.length > 60) return "行事の名前を入れてください（60文字まで）";
   if (typeof e.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(e.date) || Number.isNaN(Date.parse(e.date))) return "日付が正しくありません";
-  if (e.maxPerChild !== null && !(Number.isInteger(e.maxPerChild) && e.maxPerChild >= 1 && e.maxPerChild <= 6)) return "1人の子につき入場できる人数は1〜6人です";
+  if (e.maxPerChild !== null && !(Number.isInteger(e.maxPerChild) && e.maxPerChild >= 1 && e.maxPerChild <= MAX_GUARDIANS_PER_CHILD)) return `1人の子につき入場できる人数は1〜${MAX_GUARDIANS_PER_CHILD}人です`;
   if (!Number.isInteger(e.madeAt)) return "設定の時刻が正しくありません";
   if (!Array.isArray(e.windows) || e.windows.length === 0) return "時間帯を1つ以上入れてください";
   for (const w of e.windows) {

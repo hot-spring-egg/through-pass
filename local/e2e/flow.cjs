@@ -284,6 +284,39 @@ async function scanResult(page, name) {
     });
     check(text.includes("入場を記録しました") && text.includes("3年1組2番") && text.includes("紙の登録カード"), "paper registration card works at reception");
 
+    // 保護者が7人以上の家庭：追加のカード（保護者7〜12）を作る → 受付で使える
+    await admin.click(".tabs >> text=登録カード");
+    await admin.selectOption("select[name=oneGrade]", "3");
+    await admin.selectOption("select[name=oneClass]", "1");
+    await admin.fill("input[name=oneNumber]", "10");
+    await admin.click("[data-testid=pick-extra]");
+    check(!(await admin.isChecked("input[name=oneRevoke]")), "choosing the extra cards turns off revoking");
+    await admin.click("[data-testid=reissue] button:text-is('カードを作る')");
+    await admin.waitForSelector("[data-testid=card-sheet]");
+    const extraSlots = await admin.$$eval("[data-testid=slip]", (els) => els.map((e) => e.getAttribute("data-slot")).join(","));
+    check(extraSlots === "7,8,9,10,11,12" && (await admin.locator("[data-testid=card-sheet]").count()) === 1, `extra cards for guardians 7-12 on one page (${extraSlots})`);
+    check((await admin.locator("[data-testid=slip][data-slot='12']").innerText()).includes("保護者 12"), "card shows guardian 12");
+    const extraVideo = await toY4m(admin.locator(`[data-testid=slip][data-seat='3年1組10番'][data-slot='12'] .reg-qr`), "extra");
+    await admin.click("text=閉じる");
+    // 12人分まとめて（印刷の画面を閉じると選び方は元に戻るので、選び直す）
+    await admin.selectOption("select[name=oneGrade]", "3");
+    await admin.selectOption("select[name=oneClass]", "1");
+    await admin.fill("input[name=oneNumber]", "10");
+    await admin.click("[data-testid=pick-extra]");
+    for (const n of [1, 2, 3, 4, 5, 6]) await admin.check(`input[name=oneSlot${n}]`);
+    await admin.click("[data-testid=reissue] button:text-is('カードを作る')");
+    await admin.waitForSelector("[data-testid=card-sheet]");
+    check(
+      (await admin.locator("[data-testid=slip]").count()) === 12 && (await admin.locator("[data-testid=card-sheet]").count()) === 2,
+      `12 guardian cards for one child print on 2 pages (${await admin.locator("[data-testid=slip]").count()} cards, ${await admin.locator("[data-testid=card-sheet]").count()} pages)`,
+    );
+    await admin.click("text=閉じる");
+    text = await reception(extraVideo, async (page) => {
+      await page.click("text=授業参観");
+      return scanResult(page, "extra");
+    });
+    check(text.includes("入場を記録しました") && text.includes("3年1組10番") && text.includes("保護者12"), "guardian 12 card works at reception");
+
     // ---- 7. カードを無効にする → 行事設定を作り直して読み込む → 使えない
     await admin.click(".tabs >> text=カードの無効化");
     await admin.selectOption("select[name=rGrade]", "3");
@@ -338,26 +371,26 @@ async function scanResult(page, name) {
       t = await scanResult(page, "not-target");
       check(t.includes("この行事の対象ではありません"), "grade 1 is not a target of this event");
       await page.click("text=記録しないで次へ");
-      check((await page.innerText("[data-testid=counts]")).includes("入場 4人"), "reception counts 4 entries on this device");
+      check((await page.innerText("[data-testid=counts]")).includes("入場 5人"), "reception counts 5 entries on this device");
       await page.click(".tabs button:has-text('記録（')");
       const [d] = await Promise.all([page.waitForEvent("download"), page.click("text=記録をCSVに書き出す")]);
       await d.saveAs(csvPath);
-      await page.waitForSelector("text=書き出し済み 5件");
+      await page.waitForSelector("text=書き出し済み 6件");
       check((await page.innerText("[data-testid=stored-fingerprint]")) === fingerprint, "reception shows the registered key check number");
       await page.screenshot({ path: `${S}/shots/reception-records.png`, fullPage: true });
     });
     const csv = fs.readFileSync(csvPath, "utf8");
-    check(csv.split("\r\n").filter(Boolean).length === 6 && csv.includes("紙のカード") && csv.includes("手動"), "CSV has 5 records with the method");
+    check(csv.split("\r\n").filter(Boolean).length === 7 && csv.includes("紙のカード") && csv.includes("手動"), "CSV has 6 records with the method");
     check(csv.split("\r\n")[0] === "\ufeff記録ID,行事ID,日付,時刻,入退,年度,学年,組,番号,保護者,方法,判定,メモ,受付,カードID,QR時刻,日時", "CSV columns are numbers and codes only (no names)");
 
     // ---- 10. 管理：記録を取り込む（2回取り込んでも増えない）
     await admin.click(".tabs >> text=記録");
     await admin.setInputFiles("input[name=recordFiles]", csvPath);
-    await admin.waitForSelector("text=新しい記録 5件");
+    await admin.waitForSelector("text=新しい記録 6件");
     await admin.setInputFiles("input[name=recordFiles]", csvPath);
     await admin.waitForSelector("text=新しい記録 0件");
     const summary = await admin.innerText("[data-testid=record-summary]");
-    check(summary.includes("入場した保護者 4人") && summary.includes("子ども 3人分"), `admin merges the records (${summary})`);
+    check(summary.includes("入場した保護者 5人") && summary.includes("子ども 4人分"), `admin merges the records (${summary})`);
     await admin.screenshot({ path: `${S}/shots/admin-records.png`, fullPage: true });
 
     // ---- 11. 鍵は30分で閉じる設定・バックアップ
@@ -365,7 +398,7 @@ async function scanResult(page, name) {
     const [bk] = await Promise.all([admin.waitForEvent("download"), admin.click("text=バックアップを保存する")]);
     await bk.saveAs(`${S}/backup.json`);
     const backup = JSON.parse(fs.readFileSync(`${S}/backup.json`, "utf8"));
-    check(backup.events.length === 1 && backup.revocations.length === 1 && backup.records.length === 5 && !JSON.stringify(backup).includes(keyFile.data), "backup has events, revocations and records but not the key");
+    check(backup.events.length === 1 && backup.revocations.length === 1 && backup.records.length === 6 && !JSON.stringify(backup).includes(keyFile.data), "backup has events, revocations and records but not the key");
 
     // ---- 12. 外（通信なし）で受付：一度開いた端末なら、通信なしで開き直して記録・書き出しできる
     {
@@ -394,7 +427,7 @@ async function scanResult(page, name) {
         await scanResult(page, "offline-manual");
         await page.click("text=確かめたので入場を記録する");
         check((await page.innerText("[data-testid=readiness]")).includes("通信なし"), "reception works with no connection");
-        await page.waitForSelector("text=記録（6）");
+        await page.waitForSelector("text=記録（7）");
         // 書き出していない記録があるのに閉じようとすると、確かめる
         let dialogType = null;
         page.once("dialog", (d) => {
@@ -407,9 +440,9 @@ async function scanResult(page, name) {
         await page.click(".tabs button:has-text('記録（')");
         const [d] = await Promise.all([page.waitForEvent("download"), page.click("text=記録をCSVに書き出す")]);
         await d.saveAs(`${S}/records-offline.csv`);
-        await page.waitForSelector("text=書き出し済み 6件");
+        await page.waitForSelector("text=書き出し済み 7件");
         const off = fs.readFileSync(`${S}/records-offline.csv`, "utf8");
-        check(off.split("\r\n").filter(Boolean).length === 7 && off.includes(",3,2,7,"), "offline records are exported to CSV with no connection");
+        check(off.split("\r\n").filter(Boolean).length === 8 && off.includes(",3,2,7,"), "offline records are exported to CSV with no connection");
       } finally {
         await ctx.close();
       }

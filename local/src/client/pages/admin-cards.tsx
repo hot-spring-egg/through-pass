@@ -1,8 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
-import { GRADES, MAX_NUMBER, GUARDIANS_PER_CHILD } from "../../school";
+import { GRADES, MAX_NUMBER, MAX_GUARDIANS_PER_CHILD } from "../../school";
 import { cardUrl, issueCard } from "../../shared/crypto";
 import { cardLastDay } from "../../shared/judge";
-import { CLASSES, GUARDIAN_SLOTS, classLabel, classSeats, isSeat, seatLabel, type Seat } from "../../shared/roster";
+import { CLASSES, EXTRA_GUARDIAN_SLOTS, GUARDIAN_SLOTS, classLabel, classSeats, isSeat, seatLabel, type Seat } from "../../shared/roster";
 import { formatYmd, jstNow, schoolYearOf } from "../../shared/time";
 import { randomId } from "../../shared/b64";
 import { addRevocations, classCount, loadSettings, saveSettings, type AdminRevocation, type Settings } from "../lib/admin-store";
@@ -12,6 +12,8 @@ import { qrSvg } from "../lib/qr";
 // 登録カードの発行と印刷（すべてこのパソコンのブラウザの中で行い、どこにも送らない）
 
 type ChildCards = { seat: Seat; year: number; slips: { slot: number; url: string }[] };
+
+const SLIPS_PER_SHEET = 6;
 
 function NotesList() {
   return (
@@ -41,8 +43,11 @@ export function CardSheets({ children, schoolName, appUrl, onClose }: { children
           </button>
         </div>
       </div>
-      {children.map((c) => (
-        <section class="sheet" key={`${seatLabel(c.seat)}`} data-testid="card-sheet">
+      {children.flatMap((child) =>
+        // A4 1枚に6枚まで。追加のカード（保護者7〜12）もあると2枚目になる
+        Array.from({ length: Math.ceil(child.slips.length / SLIPS_PER_SHEET) }, (_, i) => ({ ...child, slips: child.slips.slice(i * SLIPS_PER_SHEET, (i + 1) * SLIPS_PER_SHEET), page: i })),
+      ).map((c) => (
+        <section class="sheet" key={`${seatLabel(c.seat)}-${c.page}`} data-testid="card-sheet">
           <div class="sheet-head">
             <strong>
               {c.year}年度　{seatLabel(c.seat)}　来校パス 登録カード
@@ -144,7 +149,7 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
     if (!isSeat(seat) || one.slots.length === 0) return setMsg("番号と保護者を選んでください");
     const issued = Math.floor(Date.now() / 1000);
     if (one.revoke) {
-      const all = one.slots.length === GUARDIANS_PER_CHILD;
+      const all = one.slots.length === MAX_GUARDIANS_PER_CHILD;
       const list: AdminRevocation[] = (all ? [0] : one.slots).map((slot) => ({
         id: randomId("rv", 10),
         year,
@@ -156,7 +161,7 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
       }));
       await addRevocations(list);
     }
-    const cards = await makeCards(schoolKey, year, [seat], [...one.slots].sort(), issued, () => {});
+    const cards = await makeCards(schoolKey, year, [seat], [...one.slots].sort((a, b) => a - b), issued, () => {});
     setMsg(one.revoke ? "前に発行したカードを無効にしました。受付の端末には、行事設定を作り直して読み込んでください。" : "");
     onPrint(cards, settings!.schoolName, appUrl);
   }
@@ -292,24 +297,40 @@ export function CardsTab({ schoolKey, onPrint }: { schoolKey: CryptoKey | null; 
           />
           番（{year}年度）
         </div>
-        <div class="row" style="margin-top:8px">
-          {GUARDIAN_SLOTS.map((s) => (
-            <label>
-              <input
-                type="checkbox"
-                name={`oneSlot${s}`}
-                checked={one.slots.includes(s)}
-                onChange={(e) => setOne({ ...one, slots: (e.target as HTMLInputElement).checked ? [...one.slots, s] : one.slots.filter((x) => x !== s) })}
-              />
-              保護者{s}
-            </label>
-          ))}
-        </div>
+        {[
+          { label: "いつものカード", slots: GUARDIAN_SLOTS },
+          { label: "追加のカード（保護者が7人以上の家庭）", slots: EXTRA_GUARDIAN_SLOTS },
+        ].map((g) => (
+          <div class="row" style="margin-top:8px" key={g.label}>
+            <span class="muted small" style="width:100%">{g.label}</span>
+            {g.slots.map((s) => (
+              <label>
+                <input
+                  type="checkbox"
+                  name={`oneSlot${s}`}
+                  checked={one.slots.includes(s)}
+                  onChange={(e) => setOne({ ...one, slots: (e.target as HTMLInputElement).checked ? [...one.slots, s] : one.slots.filter((x) => x !== s) })}
+                />
+                保護者{s}
+              </label>
+            ))}
+            <button
+              class="link"
+              data-testid={g.slots === GUARDIAN_SLOTS ? "pick-usual" : "pick-extra"}
+              onClick={() => setOne({ ...one, slots: [...g.slots], revoke: g.slots === GUARDIAN_SLOTS ? one.revoke : false })}
+            >
+              これだけ選ぶ
+            </button>
+          </div>
+        ))}
         <label style="display:block;margin-top:8px">
           <input type="checkbox" name="oneRevoke" checked={one.revoke} onChange={(e) => setOne({ ...one, revoke: (e.target as HTMLInputElement).checked })} />
           前に発行した同じカード（選んだ保護者の分）を無効にする
         </label>
-        <p class="muted small">カードやスマホをなくしたときは、無効にして新しいカードを渡します。転入生など初めて発行するときは、チェックを外してもかまいません。</p>
+        <p class="muted small">
+          カードやスマホをなくしたときは、無効にして新しいカードを渡します。転入生など初めて発行するときは、チェックを外してもかまいません。
+          保護者が7人以上の家庭には、「追加のカード」で保護者7〜12のカードを作って渡します（初めて作るときは、無効にするチェックは外します）。
+        </p>
         <button disabled={!canPrint} onClick={printOne}>
           カードを作る
         </button>

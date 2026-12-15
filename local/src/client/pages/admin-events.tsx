@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { GRADES } from "../../school";
 import { keyFingerprint, signPayload } from "../../shared/crypto";
 import { eventToJson, eventYear, targetLabel, validateEvent, type EventConfig, type Target, type TimeWindow } from "../../shared/event";
-import { CLASSES } from "../../shared/roster";
+import { ALL_GUARDIAN_SLOTS, CLASSES } from "../../shared/roster";
 import { formatJpDate, jstNow } from "../../shared/time";
 import { randomId } from "../../shared/b64";
 import { loadEvents, loadRevocations, saveEvents, type AdminEvent } from "../lib/admin-store";
@@ -139,7 +139,7 @@ function EventForm({ initial, onSave, onCancel }: { initial: AdminEvent; onSave:
             }}
           >
             <option value={0}>決めない</option>
-            {[1, 2, 3, 4, 5, 6].map((n) => (
+            {ALL_GUARDIAN_SLOTS.map((n) => (
               <option value={n}>{n}人まで</option>
             ))}
           </select>

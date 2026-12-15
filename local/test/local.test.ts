@@ -165,6 +165,18 @@ describe("cards and passes", () => {
     expect(await verifyScanned(s.pub, "hello")).toBeNull();
   });
 
+  it("保護者が多い家庭の追加のカード（保護者7〜12）も使える。13は使えない", async () => {
+    const s = await school();
+    for (const slot of [7, 12]) {
+      const card = parseCardPayload(await issueCard(s.privateKey, info({ slot })))!;
+      expect(await verifyCert(s.pub, card.cert)).toMatchObject({ slot });
+    }
+    const bad = parseCardPayload(await issueCard(s.privateKey, info({ slot: 13 })))!;
+    expect(await verifyCert(s.pub, bad.cert)).toBeNull();
+    expect(validateEvent(event({ maxPerChild: 12 }))).toBeNull();
+    expect(validateEvent(event({ maxPerChild: 13 }))).not.toBeNull();
+  });
+
   it("カードのIDは発行ごとに違う", async () => {
     const s = await school();
     const a = parseCardPayload(await issueCard(s.privateKey, info()))!;

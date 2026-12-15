@@ -1,4 +1,4 @@
-import { CLASSES_PER_GRADE, GRADES, GUARDIANS_PER_CHILD, MAX_NUMBER } from "../school";
+import { CLASSES_PER_GRADE, GRADES, GUARDIANS_PER_CHILD, MAX_GUARDIANS_PER_CHILD, MAX_NUMBER } from "../school";
 
 // 学年・組・出席番号の一覧（名簿は持たず、コードの中で作る）
 
@@ -6,7 +6,12 @@ export type Seat = { grade: number; class: number; number: number };
 
 export const CLASSES: readonly number[] = Array.from({ length: CLASSES_PER_GRADE }, (_, i) => i + 1);
 export const NUMBERS: readonly number[] = Array.from({ length: MAX_NUMBER }, (_, i) => i + 1);
+/** ふつうに配るカードの保護者番号（1〜6） */
 export const GUARDIAN_SLOTS: readonly number[] = Array.from({ length: GUARDIANS_PER_CHILD }, (_, i) => i + 1);
+/** 使える保護者番号すべて（1〜12。7〜12は追加のカード） */
+export const ALL_GUARDIAN_SLOTS: readonly number[] = Array.from({ length: MAX_GUARDIANS_PER_CHILD }, (_, i) => i + 1);
+/** 追加のカードの保護者番号（7〜12） */
+export const EXTRA_GUARDIAN_SLOTS: readonly number[] = ALL_GUARDIAN_SLOTS.filter((s) => s > GUARDIANS_PER_CHILD);
 
 export function isGrade(n: unknown): n is number {
   return Number.isInteger(n) && (GRADES as readonly number[]).includes(n as number);
@@ -18,7 +23,7 @@ export function isNumber(n: unknown): n is number {
   return Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MAX_NUMBER;
 }
 export function isGuardianSlot(n: unknown): n is number {
-  return Number.isInteger(n) && (n as number) >= 1 && (n as number) <= GUARDIANS_PER_CHILD;
+  return Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MAX_GUARDIANS_PER_CHILD;
 }
 export function isSeat(s: Seat): boolean {
   return isGrade(s.grade) && isClass(s.class) && isNumber(s.number);

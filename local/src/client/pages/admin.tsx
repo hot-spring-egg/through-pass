@@ -6,7 +6,7 @@ import { keyFingerprint } from "../../shared/crypto";
 import { recordsToCsv, csvToRecords } from "../../shared/csv";
 import type { EntryRecord } from "../../shared/judge";
 import { createSchoolKey, MIN_PASSWORD_LENGTH, parseKeyFile, unlockKeyFile, type KeyFile } from "../../shared/keyfile";
-import { CLASSES, GUARDIAN_SLOTS, NUMBERS, seatLabel } from "../../shared/roster";
+import { ALL_GUARDIAN_SLOTS, CLASSES, NUMBERS, seatLabel } from "../../shared/roster";
 import { formatJpDate, jstNow, retentionCutoff, schoolYearOf, secToJst } from "../../shared/time";
 import { randomId } from "../../shared/b64";
 import {
@@ -249,7 +249,7 @@ function RevocationsTab() {
           </select>
           <select name="rSlot" value={f.slot} onChange={(e) => setF({ ...f, slot: Number((e.target as HTMLSelectElement).value) })}>
             <option value={0}>保護者全員</option>
-            {GUARDIAN_SLOTS.map((s) => (
+            {ALL_GUARDIAN_SLOTS.map((s) => (
               <option value={s}>保護者{s}</option>
             ))}
           </select>
