@@ -148,3 +148,75 @@ button.link {
 .card-print .sheet-head { height: 18mm; padding: 5mm 10mm 0; box-sizing: border-box; font-size: 10pt; }
 .card-print .sheet .cards { grid-template-rows: repeat(3, 93mm); }
 code { background: #eef0f3; padding: 0 4px; border-radius: 4px; }
+
+/* 受付の画面。横長の画面（Chromebook など）では、スクロールしなくても全部見えるようにする */
+.rc-mode { margin-top: 8px; }
+.rc-cam video.scanner { margin-top: 8px; }
+.rc-idle { display: none; }
+.rc-records table { margin-top: 0; }
+.rc-top .rc-count strong { font-size: 1.15em; }
+.rc-links { display: flex; gap: 12px; flex-wrap: wrap; }
+@media not all and (min-width: 820px) and (orientation: landscape) {
+  /* 縦長：結果を出している間はカメラを隠し、結果をすぐ下に出す */
+  .rc-pending .rc-cam { display: none; }
+  .rc-top .rc-count { margin-top: 8px; }
+  .rc-top .rc-links { margin-top: 4px; }
+}
+@media (min-width: 820px) and (orientation: landscape) {
+  .rc-page { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .rc-page header.bar { padding: 6px 16px; }
+  main.rc-wrap { flex: 1; min-height: 0; max-width: none; width: 100%; padding: 8px 16px 10px; }
+  .rc {
+    display: grid; height: 100%; gap: 10px 16px;
+    grid-template-columns: minmax(340px, 5fr) 7fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .rc-top { grid-column: 1 / -1; margin: 0; padding: 8px 14px; display: flex; align-items: center; gap: 6px 24px; flex-wrap: wrap; }
+  .rc-top .rc-ev { flex: 1; min-width: 260px; }
+  .rc-top .big { font-size: 1.25rem; line-height: 1.3; }
+  .rc-top .rc-count { font-size: 1.1rem; }
+  .rc-top [data-testid=readiness] { margin: 0; flex-basis: 100%; }
+  .rc-top .rc-full { flex-basis: 100%; margin: 0; padding: 6px 12px; }
+  .rc-side, .rc-main { min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+  .rc-side > .card, .rc-main > .card { margin: 8px 0 0; }
+  .rc-main > .card:first-child { margin-top: 0; }
+  .rc-cam { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .rc-cam video.scanner { flex: 1; min-height: 120px; max-height: none; }
+  .rc-cam > p { margin: 6px 0 0; }
+  .rc-main > .notice { margin: 0 0 8px; }
+  .rc-main .result { flex: 1; margin: 0; display: flex; flex-direction: column; justify-content: center; padding: 24px 32px; font-size: 1.3rem; }
+  .rc-main .result .head { font-size: 2.6rem; line-height: 1.25; }
+  .rc-main .result .big { font-size: 2.2rem; margin-top: 8px; }
+  .rc-main .result .small { font-size: 1rem; }
+  .rc-main .result button { font-size: 1.15rem; min-height: 52px; padding: 10px 24px; }
+  .rc-idle {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px;
+    border: 3px dashed var(--line); border-radius: 14px; background: var(--card); padding: 24px;
+  }
+  .rc-idle-mode { font-size: 1.4rem; font-weight: 800; color: #fff; background: var(--primary); border-radius: 999px; padding: 4px 24px; }
+  .rc-idle.exit .rc-idle-mode { background: #6b4fa3; }
+  .rc-idle-say { font-size: 1.8rem; font-weight: 700; }
+  .rc-records { flex: 1; min-height: 0; overflow: auto; }
+  .rc-settings h3 { margin-top: 12px; }
+  /* 行事を読み込む・選ぶ画面：左に準備の状況、右に操作 */
+  main.rc-setup { max-width: 1100px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; align-items: start; padding-top: 8px; }
+  main.rc-setup > div > :first-child { margin-top: 12px; }
+  main.rc-setup video.scanner { max-height: 38vh; }
+}
+@media not all and (min-width: 820px) and (orientation: landscape) {
+  .rc { display: flex; flex-direction: column; }
+  .rc-main { display: contents; }
+  .rc-top { order: 0; }
+  .rc-main > .notice { order: 1; }
+  .rc-side { order: 2; }
+  .rc-main > :not(.notice) { order: 3; }
+}
+@media (min-width: 820px) and (orientation: landscape) {
+  main.rc-setup { padding-bottom: 8px; }
+  main.rc-setup .card { padding: 12px 16px; margin: 8px 0; }
+  main.rc-setup .card h2 { margin-bottom: 4px; }
+  main.rc-setup .card > p { margin: 4px 0 8px; }
+  main.rc-setup label.field { margin: 6px 0; }
+  main.rc-setup textarea { min-height: 56px; }
+  main.rc-setup .notice { margin: 8px 0; padding: 8px 12px; }
+}

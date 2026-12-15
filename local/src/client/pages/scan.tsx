@@ -1,4 +1,4 @@
-import { render } from "preact";
+import { render, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "../style.css";
 import { certId, EVENT_PREFIX, verifyScanned, type CardInfo } from "../../shared/crypto";
@@ -187,11 +187,25 @@ function Manual({ onJudge }: { onJudge: (card: CardInfo, method: Method) => void
   );
 }
 
-function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () => void; onSwitch: () => void }) {
+function Reception({
+  ev,
+  onChange,
+  onSwitch,
+  onLoad,
+  status,
+  initialNotice = "",
+}: {
+  ev: LoadedEvent;
+  onChange: () => void;
+  onSwitch: () => void;
+  onLoad: () => void;
+  status?: ComponentChildren;
+  initialNotice?: string;
+}) {
   const [mode, setMode] = useState<Mode>("entry");
   const [records, setRecords] = useState<EntryRecord[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
   const [tab, setTab] = useState<"scan" | "manual" | "records">("scan");
   const [device, setDevice] = useState(deviceLabel());
   const [fingerprint, setFingerprint] = useState("");
@@ -309,167 +323,185 @@ function Reception({ ev, onChange, onSwitch }: { ev: LoadedEvent; onChange: () =
     return () => window.removeEventListener("beforeunload", warn);
   }, [unexported]);
 
+  // 横長の画面（Chromebook など）では、左に操作、右に結果を並べ、スクロールしなくても全部見えるようにする。
+  // 縦長の画面（スマホなど）では、上から順に並ぶ。
   return (
-    <>
-      <div class="card">
-        <div class="row">
-          <div class="grow">
-            <div class="big">{cfg.name}</div>
-            <div class="muted small">
-              {formatJpDate(cfg.date)}　{cfg.windows.map((w) => `${w.label}（${w.targets.map(targetLabel).join("・")}）${w.open}〜${w.exit}`).join("／")}
-            </div>
+    <div class={`rc${pending ? " rc-pending" : ""}`}>
+      <div class="card rc-top">
+        <div class="rc-ev">
+          <div class="big">{cfg.name}</div>
+          <div class="muted small">
+            {formatJpDate(cfg.date)}　{cfg.windows.map((w) => `${w.label}（${w.targets.map(targetLabel).join("・")}）${w.open}〜${w.exit}`).join("／")}
           </div>
+        </div>
+        <div class="rc-count" data-testid="counts">
+          入場 <strong>{entered.size}</strong>人・校内 <strong>{inside.size}</strong>人<span class="muted small">（この端末）</span>
+        </div>
+        <div class="rc-links">
           <button class="link" onClick={onSwitch}>
             行事を切り替える
           </button>
-        </div>
-        {cfg.date !== today && <div class="notice warn">この行事は今日（{formatJpDate(today)}）ではありません。</div>}
-        <div class="row" style="margin-top:8px">
-          <span data-testid="counts">
-            入場 <strong>{entered.size}</strong>人・校内 <strong>{inside.size}</strong>人（この端末）
-          </span>
-        </div>
-      </div>
-      {notice && (
-        <div class="notice info" onClick={() => setNotice("")}>
-          {notice}
-        </div>
-      )}
-      <div class="tabs">
-        <button class={tab === "scan" ? "active" : ""} onClick={() => setTab("scan")}>
-          読み取り
-        </button>
-        <button class={tab === "manual" ? "active" : ""} onClick={() => setTab("manual")}>
-          番号で記録
-        </button>
-        <button class={tab === "records" ? "active" : ""} onClick={() => setTab("records")}>
-          記録（{records.length}）
-        </button>
-      </div>
-      {tab !== "records" && (
-        <div class="tabs" style="margin-top:8px">
-          <button class={mode === "entry" ? "active" : ""} onClick={() => setMode("entry")} data-testid="mode-entry">
-            入場
-          </button>
-          <button class={mode === "exit" ? "active" : ""} onClick={() => setMode("exit")} data-testid="mode-exit">
-            退場
+          <button class="link" onClick={onLoad} data-testid="load-more">
+            行事の設定を読み込む
           </button>
         </div>
-      )}
-      {pending && (
-        <ResultView
-          p={pending}
-          onRecord={() => save(pending)}
-          onNext={() => {
-            setPending(null);
-            setNotice("");
-          }}
-        />
-      )}
-      {tab === "scan" && (
-        // 結果を出している間も video は残す（カメラの映像をつなぎ直さないため）
-        <div style={pending ? "display:none" : ""}>
-          {cameraOn ? (
-            <>
-              <video ref={videoRef} class="scanner" playsInline muted style="margin-top:8px" />
-              {camError && <div class="notice ng">{camError}</div>}
-            </>
-          ) : (
-            <div class="notice info" data-testid="reader-only" style="margin-top:8px">
-              バーコードリーダーでQRを読み取ってください（カメラは使わない設定です）。
-            </div>
-          )}
-          <p class="muted small">保護者のスマホのQR、または紙の登録カードのQRを読み取ります。バーコードリーダー（QRコード対応）でも読み取れます。</p>
+        {status}
+        {cfg.date !== today && <div class="notice warn rc-full">この行事は今日（{formatJpDate(today)}）ではありません。</div>}
+      </div>
+      <div class="rc-side">
+        <div class="tabs">
+          <button class={tab === "scan" ? "active" : ""} onClick={() => setTab("scan")}>
+            読み取り
+          </button>
+          <button class={tab === "manual" ? "active" : ""} onClick={() => setTab("manual")}>
+            番号で記録
+          </button>
+          <button class={tab === "records" ? "active" : ""} onClick={() => setTab("records")}>
+            記録（{records.length}）
+          </button>
         </div>
-      )}
-      {tab === "manual" && !pending && <Manual onJudge={(card, method) => check(card, method, `manual-${randomId("", 10)}`, null)} />}
-      {tab === "records" && (
-        <div class="card">
-          <div class="row">
-            <button
-              onClick={async () => {
-                const all = await eventRecords(ev.id);
-                downloadText(`入校記録_${cfg.date}_${cfg.name}_${device}.csv`, recordsToCsv(all), "text/csv");
-                await markExported(ev.id, all.length);
-                onChange();
-              }}
-              disabled={records.length === 0}
-            >
-              記録をCSVに書き出す
+        {tab !== "records" && (
+          <div class="tabs rc-mode">
+            <button class={mode === "entry" ? "active" : ""} onClick={() => setMode("entry")} data-testid="mode-entry">
+              入場
             </button>
-            <span class="muted small">{ev.exportedAt ? `書き出し済み ${ev.exportedCount}件${unexported > 0 ? `（その後 ${unexported}件）` : ""}` : "まだ書き出していません"}</span>
+            <button class={mode === "exit" ? "active" : ""} onClick={() => setMode("exit")} data-testid="mode-exit">
+              退場
+            </button>
           </div>
-          <p class="muted small">書き出したファイルを、管理用のパソコンの「記録」で取り込んでください。</p>
-          <table>
-            <tbody>
-              {[...records].reverse().slice(0, 100).map((r) => (
-                <tr key={r.id}>
-                  <td>{jstNow(new Date(r.at)).hhmm}</td>
-                  <td>{r.mode === "entry" ? "入場" : "退場"}</td>
-                  <td>
-                    {r.grade}年{r.class}組{r.number}番{r.slot ? ` 保護者${r.slot}` : " 手動"}
-                  </td>
-                  <td>{r.level !== "ok" && <span class={`pill ${r.level}`}>要確認</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <h3>この端末の設定</h3>
-          <label class="field">
-            <span>受付の名前（記録に残る。例：正門）</span>
-            <input
-              name="device"
-              value={device}
-              onChange={(e) => {
-                setDeviceLabel((e.target as HTMLInputElement).value);
-                setDevice(deviceLabel());
-              }}
-            />
-          </label>
-          <label class="row" style="margin:8px 0">
-            <input
-              type="checkbox"
-              name="noCamera"
-              checked={noCamera}
-              onChange={(e) => {
-                const v = (e.target as HTMLInputElement).checked;
-                localStorage.setItem(NO_CAMERA_KEY, v ? "1" : "0");
-                setNoCamera(v);
-              }}
-            />
-            <span>カメラを使わない（バーコードリーダーだけで読み取る）</span>
-          </label>
-          <p class="muted small">
-            登録した学校の鍵の確認番号：<strong data-testid="stored-fingerprint">{fingerprint}</strong>{" "}
-            <button
-              class="link"
-              onClick={() => {
-                if (!confirm("学校の鍵の登録を消しますか？（学校の鍵を作り直したときだけ使います。次に読み込む行事設定で登録し直します）")) return;
-                setStoredSchoolKey(null);
-                onSwitch();
-              }}
-            >
-              登録を消す
-            </button>
-          </p>
-          <button
-            class="danger"
-            onClick={async () => {
-              const msg =
-                unexported > 0
-                  ? `まだ書き出していない記録が${unexported}件あります。消すと元に戻せません。本当に消しますか？`
-                  : `「${cfg.name}」の設定と記録を、この端末から消しますか？`;
-              if (!confirm(msg)) return;
-              await deleteEvent(ev.id);
-              onSwitch();
-              onChange();
+        )}
+        {tab === "scan" && (
+          // 結果を出している間も video は残す（カメラの映像をつなぎ直さないため）
+          <div class="rc-cam">
+            {cameraOn ? (
+              <>
+                <video ref={videoRef} class="scanner" playsInline muted />
+                {camError && <div class="notice ng">{camError}</div>}
+              </>
+            ) : (
+              <div class="notice info" data-testid="reader-only">
+                バーコードリーダーでQRを読み取ってください（カメラは使わない設定です）。
+              </div>
+            )}
+            <p class="muted small">保護者のスマホのQR、または紙の登録カードのQRを読み取ります。バーコードリーダー（QRコード対応）でも読み取れます。</p>
+          </div>
+        )}
+        {tab === "manual" && <Manual onJudge={(card, method) => check(card, method, `manual-${randomId("", 10)}`, null)} />}
+        {tab === "records" && (
+          <div class="card rc-settings">
+              <div class="row">
+                <button
+                  onClick={async () => {
+                    const all = await eventRecords(ev.id);
+                    downloadText(`入校記録_${cfg.date}_${cfg.name}_${device}.csv`, recordsToCsv(all), "text/csv");
+                    await markExported(ev.id, all.length);
+                    onChange();
+                  }}
+                  disabled={records.length === 0}
+                >
+                  記録をCSVに書き出す
+                </button>
+                <span class="muted small">{ev.exportedAt ? `書き出し済み ${ev.exportedCount}件${unexported > 0 ? `（その後 ${unexported}件）` : ""}` : "まだ書き出していません"}</span>
+              </div>
+              <p class="muted small">書き出したファイルを、管理用のパソコンの「記録」で取り込んでください。</p>
+              <h3>この端末の設定</h3>
+              <label class="field">
+                <span>受付の名前（記録に残る。例：正門）</span>
+                <input
+                  name="device"
+                  value={device}
+                  onChange={(e) => {
+                    setDeviceLabel((e.target as HTMLInputElement).value);
+                    setDevice(deviceLabel());
+                  }}
+                />
+              </label>
+              <label class="row" style="margin:8px 0">
+                <input
+                  type="checkbox"
+                  name="noCamera"
+                  checked={noCamera}
+                  onChange={(e) => {
+                    const v = (e.target as HTMLInputElement).checked;
+                    localStorage.setItem(NO_CAMERA_KEY, v ? "1" : "0");
+                    setNoCamera(v);
+                  }}
+                />
+                <span>カメラを使わない（バーコードリーダーだけで読み取る）</span>
+              </label>
+              <p class="muted small">
+                登録した学校の鍵の確認番号：<strong data-testid="stored-fingerprint">{fingerprint}</strong>{" "}
+                <button
+                  class="link"
+                  onClick={() => {
+                    if (!confirm("学校の鍵の登録を消しますか？（学校の鍵を作り直したときだけ使います。次に読み込む行事設定で登録し直します）")) return;
+                    setStoredSchoolKey(null);
+                    onSwitch();
+                  }}
+                >
+                  登録を消す
+                </button>
+              </p>
+              <button
+                class="danger"
+                onClick={async () => {
+                  const msg =
+                    unexported > 0
+                      ? `まだ書き出していない記録が${unexported}件あります。消すと元に戻せません。本当に消しますか？`
+                      : `「${cfg.name}」の設定と記録を、この端末から消しますか？`;
+                  if (!confirm(msg)) return;
+                  await deleteEvent(ev.id);
+                  onSwitch();
+                  onChange();
+                }}
+              >
+                この行事の設定と記録を端末から消す
+              </button>
+          </div>
+        )}
+      </div>
+      <div class="rc-main">
+        {notice && (
+          <div class="notice info" onClick={() => setNotice("")} data-testid="notice">
+            {notice}
+          </div>
+        )}
+        {tab === "records" ? (
+          <div class="card rc-records">
+              <table>
+                <tbody>
+                  {[...records].reverse().slice(0, 100).map((r) => (
+                    <tr key={r.id}>
+                      <td>{jstNow(new Date(r.at)).hhmm}</td>
+                      <td>{r.mode === "entry" ? "入場" : "退場"}</td>
+                      <td>
+                        {r.grade}年{r.class}組{r.number}番{r.slot ? ` 保護者${r.slot}` : " 手動"}
+                      </td>
+                      <td>{r.level !== "ok" && <span class={`pill ${r.level}`}>要確認</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            {records.length === 0 && <p class="muted">まだ記録はありません。</p>}
+          </div>
+        ) : pending ? (
+          <ResultView
+            p={pending}
+            onRecord={() => save(pending)}
+            onNext={() => {
+              setPending(null);
+              setNotice("");
             }}
-          >
-            この行事の設定と記録を端末から消す
-          </button>
-        </div>
-      )}
-    </>
+          />
+        ) : (
+          <div class={`rc-idle ${mode}`}>
+            <div class="rc-idle-mode">{mode === "entry" ? "入場" : "退場"}の受付</div>
+            <div class="rc-idle-say">{tab === "manual" ? "左で番号を選んで「確認する」を押してください" : "QRを読み取ってください"}</div>
+            <div class="muted small">結果はここに大きく出ます。</div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -534,63 +566,77 @@ function App() {
   }, []);
 
   const ev = events?.find((e) => e.id === selected) ?? null;
+  if (events && ev && !loading)
+    return (
+      <div class="rc-page">
+        <header class="bar">
+          <h1>来校パス 受付</h1>
+        </header>
+        <main class="rc-wrap">
+          <Reception
+            key={ev.id}
+            ev={ev}
+            initialNotice={msg}
+            status={<Readiness events={events} compact />}
+            onChange={() => {
+              setMsg("");
+              reload();
+            }}
+            onSwitch={() => {
+              setMsg("");
+              setSelected(null);
+            }}
+            onLoad={() => {
+              setMsg("");
+              setSelected(null);
+              setLoading(true);
+            }}
+          />
+        </main>
+      </div>
+    );
   return (
     <>
       <header class="bar">
         <h1>来校パス 受付</h1>
       </header>
-      <main>
-        {msg && <div class="notice ok">{msg}</div>}
+      <main class="rc-setup">
         {events === null ? (
           <p class="muted">読み込み中…</p>
-        ) : ev && !loading ? (
-          <>
-          <Readiness events={events} compact />
-          <Reception
-            ev={ev}
-            onChange={() => {
-              setMsg("");
-              reload();
-            }}
-            onSwitch={() => setSelected(null)}
-          />
-          </>
         ) : (
           <>
-            <Readiness events={events} />
-            {(loading || events.length === 0) && (
-              <LoadEvent
-                onLoaded={(e, m) => {
-                  setMsg(m);
-                  setLoading(false);
-                  reload(e.id);
-                }}
-                onCancel={events.length ? () => setLoading(false) : undefined}
-              />
-            )}
-            {!loading && events.length > 0 && (
-              <div class="card">
-                <h2 style="margin-top:0">行事を選ぶ</h2>
-                {events.map((e) => (
-                  <div class="row" key={e.id} style="margin:6px 0">
-                    <button class={e.config.date === today ? "" : "secondary"} onClick={() => setSelected(e.id)}>
-                      {formatJpDate(e.config.date)} {e.config.name}
-                    </button>
-                  </div>
-                ))}
-                <button class="link" onClick={() => setLoading(true)}>
-                  ほかの行事の設定を読み込む
-                </button>
-              </div>
-            )}
+            <div>
+              {msg && <div class="notice ok">{msg}</div>}
+              <Readiness events={events} />
+            </div>
+            <div>
+              {(loading || events.length === 0) && (
+                <LoadEvent
+                  onLoaded={(e, m) => {
+                    setMsg(m);
+                    setLoading(false);
+                    reload(e.id);
+                  }}
+                  onCancel={events.length ? () => setLoading(false) : undefined}
+                />
+              )}
+              {!loading && events.length > 0 && (
+                <div class="card">
+                  <h2 style="margin-top:0">行事を選ぶ</h2>
+                  {events.map((e) => (
+                    <div class="row" key={e.id} style="margin:6px 0">
+                      <button class={e.config.date === today ? "" : "secondary"} onClick={() => setSelected(e.id)}>
+                        {formatJpDate(e.config.date)} {e.config.name}
+                      </button>
+                    </div>
+                  ))}
+                  <button class="link" onClick={() => setLoading(true)}>
+                    ほかの行事の設定を読み込む
+                  </button>
+                </div>
+              )}
+            </div>
           </>
-        )}
-        {ev && !loading && (
-          <p style="margin-top:24px">
-            <button class="link" onClick={() => { setSelected(null); setLoading(true); }}>
-              行事の設定を読み込む
-            </button>
-          </p>
         )}
       </main>
     </>

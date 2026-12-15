@@ -81,13 +81,16 @@ async function reception(y4m, fn) {
   const ctx = await chromium.launchPersistentContext(`${S}/reception-profile`, {
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", ...(y4m ? [`--use-file-for-fake-video-capture=${y4m}`] : [])],
     permissions: ["camera"],
-    viewport: { width: 420, height: 900 },
+    viewport: { width: 1366, height: 633 }, // GIGA の Chromebook（1366×768）でブラウザを開いたときの大きさ
     acceptDownloads: true,
   });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   try {
     await page.goto(`${BASE}scan.html`);
-    return await fn(page);
+    const out = await fn(page);
+    const [sh, ih] = await page.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
+    check(sh <= ih, `reception fits a Chromebook screen without scrolling (${sh}/${ih})`);
+    return out;
   } finally {
     await ctx.close();
   }
@@ -231,7 +234,7 @@ async function scanResult(page, name) {
 
     // 偽の設定は読み込めない
     await reception(null, async (page) => {
-      await page.click("text=行事の設定を読み込む");
+      await page.click("[data-testid=load-more]");
       await page.click("text=文字列を貼り付ける");
       const parts = token.split(".");
       const body = Buffer.from(parts[2], "base64url").toString().replace("授業参観", "運動会");
@@ -297,7 +300,7 @@ async function scanResult(page, name) {
     fs.writeFileSync(`${S}/event.txt`, token);
     text = await reception(paperVideo, async (page) => {
       // ファイルから読み込む
-      await page.click("text=行事の設定を読み込む");
+      await page.click("[data-testid=load-more]");
       await page.setInputFiles("input[name=eventFile]", `${S}/event.txt`);
       await page.waitForSelector("text=新しい設定に更新しました");
       await page.click("text=授業参観");
@@ -461,7 +464,7 @@ async function scanResult(page, name) {
         await page.screenshot({ path: `${S}/shots/reader.png`, fullPage: true });
         // 行事の設定もリーダーで読み込める
         await page.click("button:has-text('次の人'), button:has-text('記録しないで次へ')");
-        await page.click("main > p button:has-text('行事の設定を読み込む')");
+        await page.click("[data-testid=load-more]");
         await page.waitForSelector("[data-testid=load-event]");
         await reader(usOnJis(fs.readFileSync(`${S}/event.txt`, "utf8").trim()));
         await page.waitForSelector("text=同じ設定を読み込み済みです", { timeout: 10000 });
