@@ -51,6 +51,11 @@ export function useScanner(onCode: (text: string) => void, paused: boolean, acti
     navigator.mediaDevices
       ?.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
       .then((s) => {
+        // 起動を待っている間に止められていたら、すぐ止める（カメラが動いたままにならないように）
+        if (stop) {
+          s.getTracks().forEach((t) => t.stop());
+          return;
+        }
         stream = s;
         if (videoRef.current) {
           videoRef.current.srcObject = s;

@@ -287,7 +287,18 @@ function Reception({
     }
   }
 
-  const cameraOn = tab === "scan" && !noCamera;
+  // 画面が隠れている間（ふたを閉じた、ほかのアプリを開いた）はカメラを止めて、電池を節約する
+  const [visible, setVisible] = useState(!document.hidden);
+  useEffect(() => {
+    const on = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+  const chooseReader = (v: boolean) => {
+    localStorage.setItem(NO_CAMERA_KEY, v ? "1" : "0");
+    setNoCamera(v);
+  };
+  const cameraOn = tab === "scan" && !noCamera && visible;
   const { videoRef, camError } = useScanner(onCode, pending !== null || tab !== "scan", cameraOn);
 
   // バーコードリーダー：結果を出していても、次の人を読み取れば次へ進む。
@@ -371,19 +382,31 @@ function Reception({
           </div>
         )}
         {tab === "scan" && (
+          <div class="tabs rc-input" role="group" aria-label="読み取りに使うもの">
+            <button class={noCamera ? "" : "active"} onClick={() => chooseReader(false)} data-testid="input-camera">
+              カメラ
+            </button>
+            <button class={noCamera ? "active" : ""} onClick={() => chooseReader(true)} data-testid="input-reader">
+              バーコードリーダー
+            </button>
+          </div>
+        )}
+        {tab === "scan" && (
           // 結果を出している間も video は残す（カメラの映像をつなぎ直さないため）
           <div class="rc-cam">
-            {cameraOn ? (
+            {noCamera ? (
+              <div class="rc-reader" data-testid="reader-only">
+                <div class="rc-reader-h">バーコードリーダー使用中</div>
+                <div>リーダーで、保護者のスマホのQRか、紙の登録カードのQRを読み取ってください。</div>
+                <div class="muted small">カメラは止めています（電池の節約）。カメラで読み取るときは、上の「カメラ」を押します。</div>
+              </div>
+            ) : (
               <>
                 <video ref={videoRef} class="scanner" playsInline muted />
                 {camError && <div class="notice ng">{camError}</div>}
+                <p class="muted small">保護者のスマホのQR、または紙の登録カードのQRをカメラに向けてもらいます。バーコードリーダーを使うときは、上の「バーコードリーダー」を押すとカメラが止まります。</p>
               </>
-            ) : (
-              <div class="notice info" data-testid="reader-only">
-                バーコードリーダーでQRを読み取ってください（カメラは使わない設定です）。
-              </div>
             )}
-            <p class="muted small">保護者のスマホのQR、または紙の登録カードのQRを読み取ります。バーコードリーダー（QRコード対応）でも読み取れます。</p>
           </div>
         )}
         {tab === "manual" && <Manual onJudge={(card, method) => check(card, method, `manual-${randomId("", 10)}`, null)} />}
@@ -415,19 +438,6 @@ function Reception({
                     setDevice(deviceLabel());
                   }}
                 />
-              </label>
-              <label class="row" style="margin:8px 0">
-                <input
-                  type="checkbox"
-                  name="noCamera"
-                  checked={noCamera}
-                  onChange={(e) => {
-                    const v = (e.target as HTMLInputElement).checked;
-                    localStorage.setItem(NO_CAMERA_KEY, v ? "1" : "0");
-                    setNoCamera(v);
-                  }}
-                />
-                <span>カメラを使わない（バーコードリーダーだけで読み取る）</span>
               </label>
               <p class="muted small">
                 登録した学校の鍵の確認番号：<strong data-testid="stored-fingerprint">{fingerprint}</strong>{" "}
@@ -496,7 +506,7 @@ function Reception({
         ) : (
           <div class={`rc-idle ${mode}`}>
             <div class="rc-idle-mode">{mode === "entry" ? "入場" : "退場"}の受付</div>
-            <div class="rc-idle-say">{tab === "manual" ? "左で番号を選んで「確認する」を押してください" : "QRを読み取ってください"}</div>
+            <div class="rc-idle-say">{tab === "manual" ? "左で番号を選んで「確認する」を押してください" : noCamera ? "バーコードリーダーでQRを読み取ってください" : "QRを読み取ってください"}</div>
             <div class="muted small">結果はここに大きく出ます。</div>
           </div>
         )}

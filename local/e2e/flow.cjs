@@ -436,13 +436,13 @@ async function scanResult(page, name) {
       try {
         await page.goto(`${BASE}scan.html`);
         await page.waitForSelector("text=行事を切り替える");
-        // カメラを使わない設定
-        await page.click(".tabs button:has-text('記録（')");
-        await page.check("input[name=noCamera]");
-        await page.click(".tabs >> text=読み取り");
-        check((await page.locator("video").count()) === 0 && (await page.locator("[data-testid=reader-only]").count()) === 1, "camera can be turned off for reader-only reception");
-        // チェックボックスに入力の場所が残っていても読み取れる
-        await page.focus("input[name=noCamera]").catch(() => {});
+        // 「バーコードリーダー」に切り替えると、カメラを止めて「バーコードリーダー使用中」と出る
+        await page.click("[data-testid=input-reader]");
+        check(
+          (await page.locator("video").count()) === 0 && (await page.innerText("[data-testid=reader-only]")).includes("バーコードリーダー使用中"),
+          "switching to the barcode reader stops the camera and says so",
+        );
+        // 切り替えのボタンに入力の場所が残っていても読み取れる（Enter でボタンが押されない）
         await reader("X".repeat(120));
         let t = await result();
         check(t.includes("来校パスではありません"), "reader input that is not a pass is refused");
@@ -469,8 +469,12 @@ async function scanResult(page, name) {
         await reader(usOnJis(fs.readFileSync(`${S}/event.txt`, "utf8").trim()));
         await page.waitForSelector("text=同じ設定を読み込み済みです", { timeout: 10000 });
         check(true, "event setting QR can be read with the reader");
-        await page.click(".tabs button:has-text('記録（')");
-        await page.uncheck("input[name=noCamera]");
+        // 設定は端末に残る（開き直してもリーダーのまま）。「カメラ」に戻すとカメラが動く
+        await page.waitForSelector("[data-testid=reader-only]");
+        check((await page.evaluate(() => localStorage.getItem("through-pass:reception-no-camera"))) === "1", "barcode reader setting is kept on the device");
+        await page.click("[data-testid=input-camera]");
+        await page.waitForSelector("video");
+        check((await page.locator("[data-testid=reader-only]").count()) === 0, "camera can be switched back on");
       } finally {
         await ctx.close();
       }

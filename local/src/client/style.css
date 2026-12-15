@@ -221,3 +221,16 @@ code { background: #eef0f3; padding: 0 4px; border-radius: 4px; }
   main.rc-setup .notice { margin: 8px 0; padding: 8px 12px; }
 }
 .reg-notes .reg-sib { font-size: 7.4pt; }
+/* 受付：カメラ／バーコードリーダーの切り替え */
+.rc-input { margin-top: 8px; }
+.rc-input button { flex: 1; }
+.rc-reader {
+  margin-top: 8px; border: 3px solid var(--primary); border-radius: 12px; background: #e8f0fc; color: #1d3f75;
+  padding: 18px; text-align: center; display: flex; flex-direction: column; justify-content: center; gap: 8px;
+}
+.rc-reader-h { font-size: 1.5rem; font-weight: 800; color: var(--primary); }
+.rc-reader-h::before { content: ""; display: inline-block; width: 1.1em; height: 0.8em; margin-right: 0.4em; vertical-align: -0.02em;
+  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 8px); }
+@media (min-width: 820px) and (orientation: landscape) {
+  .rc-reader { flex: 1; min-height: 0; }
+}
