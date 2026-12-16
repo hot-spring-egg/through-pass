@@ -1,0 +1,264 @@
+/* 説明書（管理画面の「説明書」タブと、PDF の両方で使う） */
+.manual{
+--bg:#ffffff;--ink:#14213d;--mute:#4a5873;
+--blue:#1f5fbf;--deep:#163f80;--pale:#eaf1fc;--line:#cdd9ec;
+--sun:#f2a900;--sunpale:#fff4d6;
+--ok:#127a3e;--okpale:#e3f5ea;--warn:#9a6200;--warnpale:#fff1d1;--ng:#b3261e;--ngpale:#fde5e3;
+--card:#ffffff}
+.manual{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 "Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif;overflow-x:clip}
+.manual h1,.manual h2,.manual h3{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif;line-height:1.25;margin:0}
+.manual h1{font-size:clamp(36px,6vw,52px);font-weight:900;line-height:1.05}
+.manual h2{font-size:clamp(26px,3.6vw,36px);font-weight:900;margin-bottom:12px}
+.manual h3{font-size:20px;font-weight:700;margin:0 0 6px}
+.manual p{margin:0 0 10px}
+.manual .band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.manual .in{max-width:1180px;margin:0 auto}
+.manual .lead{font-size:18px;max-width:46em;color:var(--mute)}
+.manual .hero{background:#1f5fbf;color:#fff}
+.manual .hero h1 .sub{display:block;font-size:clamp(24px,3.6vw,34px);font-weight:700;margin-top:10px;line-height:1.3}
+.manual .hero .lead{color:#e6efff}
+.manual .hero h1{color:#fff}
+.manual .hero .kicker{font-weight:700;color:var(--sun);margin-bottom:8px}
+.manual .pic{background:var(--card);color:var(--ink);border-radius:18px;padding:clamp(10px,2vw,22px);margin:22px 0 0}
+.manual .pic .scroll{overflow-x:auto}
+.manual .pic svg{width:100%;min-width:760px;height:auto;display:block}
+.manual .pic figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.manual .toc{display:flex;gap:6px;padding:10px max(5vw,16px);background:var(--deep);white-space:nowrap}
+.manual .toc a{flex:none;color:#fff;text-decoration:none;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.12);font-size:15px}
+.manual .toc a:hover,.manual .toc a:focus-visible{background:var(--sun);color:#14213d;outline:none}
+.manual .pale{background:var(--pale)}
+.manual .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.manual .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.manual .box p:last-child{margin:0}
+.manual .big{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif;font-size:clamp(22px,3vw,30px);font-weight:900;line-height:1.3}
+.manual .never{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 6px}
+.manual .never span{font-weight:700;padding:10px 16px;border-radius:999px;background:var(--ngpale);color:var(--ng);text-decoration:line-through;text-decoration-thickness:2px}
+.manual .only{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.manual .only span{font-weight:700;padding:10px 16px;border-radius:999px;background:var(--okpale);color:var(--ok)}
+.manual .key{background:var(--sun);color:#14213d}
+.manual .key .lead,.manual .key p{color:#14213d}
+.manual .key ol{margin:8px 0 0;padding-left:1.4em;font-size:17px}
+.manual .key li{margin:6px 0}
+.manual .key li b{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif}
+.manual .scroll{overflow-x:auto}
+.manual table{border-collapse:collapse;width:100%;background:var(--card);font-size:15px}
+.manual th,.manual td{border-bottom:1px solid var(--line);padding:10px 12px;text-align:left;vertical-align:top}
+.manual thead th{background:var(--deep);color:#fff;font-weight:700}
+.manual tbody th{font-weight:700;width:22%}
+.manual table td:last-child{white-space:nowrap}
+.manual .y{color:var(--ok);font-weight:700}
+.manual .n{color:var(--mute)}
+.manual .risk{display:grid;gap:12px}
+.manual .risk .box{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px}
+.manual .risk h3{color:var(--ng);font-size:18px}
+.manual .risk .fix{border-left:4px solid var(--ok);padding-left:14px}
+@media(max-width:640px){
+.manual .risk .box{grid-template-columns:1fr}}
+.manual .role .who{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif;font-weight:900;font-size:22px;color:var(--blue)}
+.manual .role ul,.manual .steps ul{margin:6px 0 0;padding-left:1.2em}
+.manual .year{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0;counter-reset:y}
+.manual .year div{padding:14px 16px;border-top:6px solid var(--blue);background:var(--card)}
+.manual .year div:nth-child(even){border-top-color:var(--sun)}
+.manual .year b{display:block;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif;font-size:18px}
+.manual .year small{color:var(--mute);font-size:14px}
+.manual .part{margin-top:30px}
+.manual .part>h3{font-size:24px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.manual .tag{font-size:14px;font-weight:700;padding:3px 12px;border-radius:999px;background:var(--blue);color:#fff;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif}
+.manual .tag.sun{background:var(--sun);color:#14213d}
+.manual ol.steps{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:10px;counter-reset:s}
+.manual ol.steps>li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.manual ol.steps>li::before{content:counter(s);width:44px;height:44px;border-radius:50%;background:var(--blue);color:#fff;font-weight:900;display:grid;place-items:center;font-size:20px;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif}
+.manual ol.steps b{font-size:17px}
+.manual .note{font-size:15px;color:var(--mute)}
+.manual .btn{display:inline-block;border:2px solid var(--blue);color:var(--blue);border-radius:8px;padding:0 8px;font-weight:700;font-size:15px;white-space:nowrap}
+.manual .res{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin-top:12px}
+.manual .res div{border-radius:14px;padding:16px}
+.manual .res b{display:block;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif;font-size:22px}
+.manual .r-ok{background:var(--okpale);color:var(--ok)}
+.manual .r-warn{background:var(--warnpale);color:var(--warn)}
+.manual .r-ng{background:var(--ngpale);color:var(--ng)}
+.manual .res p{color:var(--ink);margin:6px 0 0;font-size:15px}
+.manual dl.qa{margin:0;display:grid;gap:10px}
+.manual dl.qa div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.manual dl.qa dt{font-weight:700;font-size:17px}
+.manual dl.qa dd{margin:4px 0 0}
+.manual .foot{background:var(--deep);color:#dbe6f8;font-size:14px}
+.manual .foot p{color:#dbe6f8}
+.manual a{color:var(--blue)}
+@media(max-width:600px){
+.manual table{font-size:13px}
+.manual .stack thead{display:none}
+.manual .stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+.manual .stack td,.manual .stack tbody th{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}
+.manual .stack tbody th{padding-inline-start:10px;font-size:15px}
+.manual .stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}
+.manual .stack td:empty{display:none}}
+
+.manual{border-radius:12px;overflow:hidden;print-color-adjust:exact;-webkit-print-color-adjust:exact;page:manual}
+.manual *{box-sizing:border-box;min-width:0}
+.manual .scroll{overflow-x:auto}
+.manual code{font-family:inherit;background:#eef0f3;padding:0 4px;border-radius:4px;overflow-wrap:anywhere}
+.manual .toc{position:static}
+@page manual{size:A4;margin:12mm}
+@media print{
+.manual{border-radius:0;overflow:visible;font-size:10.5pt}
+.manual .toc{display:none}
+.manual .pic svg{min-width:0}
+.manual .pic .scroll{overflow:visible}
+.manual .band{padding:10mm 8mm}
+.manual h1{font-size:30pt}
+.manual h2{font-size:18pt}
+.manual .hero .lead,.manual .lead{font-size:11pt}
+.manual .big{font-size:15pt}
+.manual ol.steps>li,.manual .box,.manual .year div,.manual dl.qa div,.manual .res div{break-inside:avoid}
+.manual .part>h3{break-after:avoid}
+.manual h2,.manual h3{break-after:avoid}
+.manual .screen-only{display:none}
+.manual .scroll:has(table){break-inside:avoid}
+}
+@media print{main.wide:has(.manual){padding:0;max-width:none}}
+
+/* 保護者向け（画面の写真が中心。文字は少なく） */
+.manual.parent{font-size:17px}
+.manual.parent .pg-hero{padding-block:22px}
+.manual.parent .pg-hero h1{font-size:clamp(30px,5vw,44px)}
+.manual.parent .pg-say{font-size:20px;line-height:1.6;margin:10px 0 0}
+.manual.parent .pg-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.manual.parent .pg-h small{font-size:16px;font-weight:700;color:var(--blue);background:var(--pale);padding:4px 12px;border-radius:999px}
+.manual.parent .pg-num{width:44px;height:44px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:24px;flex:none}
+.manual.parent .pg-row{display:flex;align-items:flex-start;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.manual.parent .pg-arrow{font-size:34px;font-weight:900;color:var(--blue);align-self:center}
+.manual.parent .pg-fig{margin:0;position:relative;text-align:center}
+.manual.parent .pg-fig img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+.manual.parent .pg-card{width:min(300px,100%)}
+.manual.parent .pg-phone{width:min(200px,100%)}
+.manual.parent .pg-home{width:min(210px,100%)}
+.manual.parent .pg-phone img{border:6px solid #1c2433;border-radius:20px}
+.manual.parent .pg-shot{position:relative}
+.manual.parent .pg-call{position:absolute;right:-14px;background:var(--sun);color:#14213d;font-weight:900;font-size:14px;padding:4px 10px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap}
+.manual.parent .pg-call::before{content:"";position:absolute;left:-8px;top:50%;margin-top:-6px;border:6px solid transparent;border-right:8px solid var(--sun);border-left:0}
+.manual.parent .pg-step{position:absolute;left:-10px;top:-12px;z-index:1;width:40px;height:40px;border-radius:50%;background:var(--blue);color:#fff;font-weight:900;font-size:22px;display:grid;place-items:center}
+.manual.parent figcaption{margin-top:8px;font-size:17px;line-height:1.45}
+.manual.parent .pg-tip{border:2px dashed var(--blue);border-radius:12px;padding:26px 12px 14px;background:var(--pale);text-align:left}
+.manual.parent .pg-tip p{margin:0 0 4px;font-size:15px;line-height:1.45}
+.manual.parent .pg-tip p:first-child{font-size:18px;margin-bottom:8px}
+.manual.parent .pg-tip .pg-os{font-weight:900;color:var(--blue);margin-top:8px}
+.manual.parent .pg-notes{margin:14px 0 0;padding-left:1.2em;font-size:16px}
+.manual.parent .pg-day{display:flex;gap:34px;align-items:center;flex-wrap:wrap}
+.manual.parent .pg-big{width:min(230px,100%)}
+.manual.parent .pg-list{flex:1 1 260px;margin:0;padding-left:1.4em;font-size:19px}
+.manual.parent .pg-list li{margin:0 0 14px}
+.manual.parent .pg-list span{display:block;font-size:15px;color:var(--mute)}
+.manual.parent .pg-asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+.manual.parent .pg-asks p{margin:0;background:#fff;border-radius:12px;padding:12px 14px}
+.manual.parent .pg-asks b{display:block;font-size:19px}
+.manual.parent .pg-asks span,.manual.parent .pg-faq span{font-size:15px}
+.manual.parent .pg-faq{display:grid;gap:8px}
+.manual.parent .pg-faq p{margin:0;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.manual.parent .pg-faq b{display:block;font-size:17px}
+@media print{
+.manual.parent{font-size:11pt}
+.manual.parent .band{padding:6mm 9mm}
+.manual.parent .pg-hero{padding:6mm 9mm}
+.manual.parent h1{font-size:24pt}
+.manual.parent h2{font-size:16pt;margin-bottom:4px}
+.manual.parent .pg-say{font-size:13pt}
+.manual.parent .pg-card{width:58mm}
+.manual.parent .pg-phone{width:42mm}
+.manual.parent .pg-home{width:40mm}
+.manual.parent .pg-big{width:62mm}
+.manual.parent figcaption{font-size:11pt}
+.manual.parent .pg-list{font-size:13pt}
+.manual.parent .pg-call{font-size:9pt}
+.manual.parent .pg-tip p{font-size:9.5pt}
+.manual.parent .pg-tip p:first-child{font-size:11pt}
+.manual.parent .pg-notes,.manual.parent .pg-asks span,.manual.parent .pg-faq span,.manual.parent .pg-list span{font-size:10pt}
+.manual.parent .pg-asks b{font-size:12pt}
+.manual.parent .pg-fig,.manual.parent .pg-day,.manual.parent .pg-asks,.manual.parent .pg-faq{break-inside:avoid}
+}
+@media print{.manual.parent .pg-row{flex-wrap:nowrap;gap:6px}.manual.parent .pg-arrow{font-size:22pt}}
+@media print{.manual.parent .pg-page{break-before:page}.manual.parent .pg-notes{font-size:11pt;margin-top:4mm}.manual.parent .pg-day{gap:12mm}}
+.manual.parent .pg-safe .never span,.manual.parent .pg-safe .only span{font-size:18px}
+.manual.parent .pg-label{font-weight:900;font-size:19px;margin:12px 0 0}
+.manual.parent .pg-safe .only span{font-size:21px;background:var(--ok);color:#fff}
+.manual.parent .pg-sub{font-size:16px;margin:6px 0 0}
+.manual.parent .pg-sample{color:var(--mute);font-size:14px}
+@media print{.manual.parent .pg-safe{padding-top:2mm}.manual.parent .pg-safe .never span{font-size:11pt}.manual.parent .pg-safe .only span{font-size:14pt}.manual.parent .pg-label{font-size:12pt;margin-top:3mm}.manual.parent .pg-sub{font-size:11pt}.manual.parent .pg-sample{font-size:9pt}}
+@media print{body:has(.manual){background:#fff}}
+
+/* 画面の写真（教職員向け） */
+.manual figure.shot{margin:12px 0 0}
+.manual figure.shot img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 8px rgba(20,33,61,.12);background:#fff}
+.manual figure.shot.pc img{width:min(640px,100%)}
+.manual figure.shot.sm img{width:min(380px,100%)}
+.manual figure.shot.sheet img{width:min(360px,100%)}
+.manual figure.shot.phone img{width:min(200px,100%);border:5px solid #1c2433;border-radius:18px}
+.manual figure.shot figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.manual .shots2{display:flex;gap:16px;flex-wrap:wrap}
+.manual .shots2 figure.shot{flex:0 1 220px}
+.manual .res img{display:block;width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid rgba(0,0,0,.08)}
+@media print{
+.manual figure.shot{break-inside:avoid}
+.manual figure.shot.pc img{width:100mm}
+.manual figure.shot.sm img{width:66mm}
+.manual figure.shot.sheet img{width:60mm}
+.manual figure.shot.phone img{width:36mm}
+.manual ol.steps,.manual dl.qa{display:block}
+.manual ol.steps>li,.manual dl.qa div{margin-top:3mm}
+.manual dl.qa{margin-top:0}
+.manual figure.shot figcaption{font-size:9pt}
+.manual .res{grid-template-columns:repeat(3,minmax(0,1fr))}
+.manual .res p{font-size:9pt}
+}
+/* 保護者向け：ホーム画面に追加する（iPhone / Android） */
+.manual.parent .pg-why{margin:8px 0 0;font-size:16px}
+.manual.parent .pg-os2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:12px}
+.manual.parent .pg-osbox{border:2px solid var(--line);border-radius:14px;padding:12px 16px;background:#fff}
+.manual.parent .pg-osname{margin:0 0 6px;font-weight:900;font-size:19px;color:var(--blue)}
+.manual.parent .pg-osbox ol{margin:0;padding-left:1.4em}
+.manual.parent .pg-osbox li{margin:6px 0;font-size:16px;line-height:1.55}
+.manual.parent .pg-osbox li::marker{font-weight:900;color:var(--blue)}
+.manual.parent .pg-osbox small{color:var(--mute);font-size:13.5px}
+.manual.parent .pg-key{display:inline-flex;align-items:center;gap:3px;border:1.5px solid var(--blue);color:var(--blue);border-radius:8px;padding:0 7px;font-weight:700;white-space:nowrap;background:var(--pale)}
+.manual.parent .pg-ico{width:1.25em;height:1.25em;fill:currentColor}
+@media print{.manual.parent .pg-add{padding-top:2mm;padding-bottom:2mm}.manual.parent .pg-why{font-size:10pt}.manual.parent .pg-os2{grid-template-columns:1fr 1fr;gap:4mm;margin-top:2mm}.manual.parent .pg-osbox{padding:2mm 3mm;break-inside:avoid}.manual.parent .pg-osname{font-size:12pt;margin-bottom:1mm}.manual.parent .pg-osbox li{font-size:9.5pt;margin:1.2mm 0;line-height:1.45}.manual.parent .pg-osbox small{font-size:8pt}.manual.parent .pg-add .pg-notes{font-size:9.5pt;margin-top:2mm}}
+/* 保護者向け：1枚（両面）に収める。表＝登録とホーム画面への追加、裏＝個人情報と行事の日 */
+@media print{
+.manual.parent .band{padding:4mm 8mm}
+.manual.parent .pg-hero{padding:4mm 8mm}
+.manual.parent h1{font-size:20pt}
+.manual.parent .pg-say{font-size:11.5pt}
+.manual.parent .pg-card{width:50mm}
+.manual.parent .pg-phone{width:36mm}
+.manual.parent .pg-home{width:36mm}
+.manual.parent .pg-big{width:50mm}
+.manual.parent figcaption{font-size:10pt}
+.manual.parent .pg-notes{margin-top:2mm}
+.manual.parent .pg-day{gap:8mm}
+.manual.parent .pg-safe .only span{font-size:12pt}
+.manual.parent .pg-safe .never span{font-size:10pt}
+.manual.parent .pg-label{font-size:11pt;margin-top:2mm}
+.manual.parent .pg-sub{font-size:10pt;margin:1mm 0 0}
+.manual.parent .band{padding:3mm 8mm}
+.manual.parent .pg-safe .only,.manual.parent .pg-safe .never{margin:1.5mm 0;gap:2mm}
+.manual.parent .pg-safe .only span,.manual.parent .pg-safe .never span{padding:1mm 4mm}
+.manual.parent .pg-big{width:44mm}
+.manual.parent .pg-faq{grid-template-columns:1fr 1fr;gap:3mm}
+.manual.parent .pg-faq p{padding:2mm 3mm}
+.manual.parent .pg-faq b{font-size:11pt}
+.manual.parent .pg-asks{margin-top:2mm}
+.manual.parent .pg-add .pg-notes li{margin:0.5mm 0}
+.manual.parent .pg-osbox li{margin:0.8mm 0}
+}
+/* 保護者向け：きょうだいは同じ保護者番号 */
+.manual.parent .pg-sib{margin-top:12px;border:2px solid var(--gold,#e0a100);background:#fff8e1;border-radius:12px;padding:10px 14px}
+.manual.parent .pg-sib p{margin:0}
+.manual.parent .pg-sib-h{font-size:18px;font-weight:700}
+.manual.parent .pg-sib-h b{color:#b3261e}
+.manual.parent .pg-sib-ex{margin-top:6px!important;font-size:15px}
+.manual.parent .pg-sib-ex span{display:inline-block;background:#1c2433;color:#fff;border-radius:6px;padding:0 8px;margin-right:8px;font-size:13px}
+.manual.parent .pg-sib-ex b{color:#b3261e}
+.manual.parent .pg-sib-note{margin-top:4px!important;font-size:14px;color:var(--mute)}
+@media print{.manual.parent .pg-sib{margin-top:2mm;padding:2mm 4mm;break-inside:avoid}.manual.parent .pg-sib-h{font-size:11.5pt}.manual.parent .pg-sib-ex{font-size:10pt;margin-top:1mm!important}.manual.parent .pg-sib-note{font-size:9pt;margin-top:0.5mm!important}}
+@media print{.manual.parent .pg-card{width:46mm}.manual.parent .pg-row .pg-phone{width:31mm}.manual.parent .pg-home{width:34mm}.manual.parent .pg-hero{padding:3mm 8mm}.manual.parent .pg-row+.pg-notes{margin-top:1mm}}
+@media print{.manual.parent .pg-big{width:40mm}.manual.parent .pg-faq b{font-size:10pt}.manual.parent .pg-faq p{padding:1.5mm 3mm}.manual.parent .pg-faq span{font-size:9pt}.manual.parent .pg-asks span{font-size:9.5pt}}

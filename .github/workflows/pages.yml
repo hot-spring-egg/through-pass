@@ -1,0 +1,55 @@
+# サーバーなし版（local/）を GitHub Pages に公開する。
+# 公開するのは画面のファイルだけ（学校名・学校の鍵・記録は入らない）。
+# 使うには、リポジトリの Settings → Pages → Build and deployment の Source を「GitHub Actions」にする。
+name: Pages
+
+on:
+  push:
+    paths:
+      - "local/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # 既定のブランチだけを公開する
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: local/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          # 校務用パソコンに保存する管理画面（admin-offline.html）が、カードのQRに入れるアドレスの初期値
+          VITE_APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: local/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

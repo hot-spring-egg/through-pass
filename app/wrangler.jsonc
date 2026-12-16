@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "through-pass",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "through-pass",
+      // 本番では `wrangler d1 create through-pass` の結果で置き換える
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // 定期処理（1時間ごと）：年度更新の反映（4月1日）、保存期間を過ぎた入校記録の削除
+  "triggers": { "crons": ["0 * * * *"] },
+  "vars": {
+    "SCHOOL_NAME": "○○小学校",
+    // 管理画面を開ける接続元IP（カンマ区切り）。空なら制限しない
+    "ADMIN_ALLOWED_IPS": ""
+  }
+  // SETUP_TOKEN（最初のシステム管理者を作るための合言葉）は `wrangler secret put SETUP_TOKEN` で設定する
+}
