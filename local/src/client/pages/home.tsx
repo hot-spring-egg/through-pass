@@ -37,13 +37,27 @@ function PassQr({ pass }: { pass: StoredPass }) {
   return (
     <>
       <div class="qr" data-testid="pass-qr" dangerouslySetInnerHTML={{ __html: svg }} />
-      {/* 残り時間のゲージ。先端の鉛筆が動くので、時間が進んでいることが分かる */}
+      {/* 残り時間のゲージ。先端の校舎が動くので、時間が進んでいることが分かる */}
       <div class="countdown" aria-hidden="true">
         <div style={{ width: `${(left / PASS_REFRESH_SEC) * 100}%` }}>
-          <svg class="countdown-pen" viewBox="0 0 24 24">
-            <path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z" fill="#f2b705" stroke="#1c2433" stroke-width="1.4" stroke-linejoin="round" />
-            <path d="M14.4 6.2l3.4 3.4" stroke="#1c2433" stroke-width="1.4" />
-            <path d="M4 20l1.2-4.6 3.4 3.4z" fill="#1c2433" />
+          <svg class="countdown-icon" viewBox="0 0 32 32">
+            {/* 旗 */}
+            <path d="M16 2v6" stroke="#1c2433" stroke-width="1.2" />
+            <path d="M16 2.2h5l-1.3 1.4 1.3 1.4h-5z" fill="#e5484d" />
+            {/* 校舎（両側の棟） */}
+            <rect x="2" y="15" width="28" height="15" rx="1" fill="#fff3d6" stroke="#1c2433" stroke-width="1.3" />
+            <path d="M1.5 15.5h29" stroke="#c2410c" stroke-width="2.2" stroke-linecap="round" />
+            {/* 真ん中の時計の塔 */}
+            <path d="M10 30V13l6-5 6 5v17z" fill="#fde7c2" stroke="#1c2433" stroke-width="1.3" stroke-linejoin="round" />
+            <path d="M9 13.4l7-5.9 7 5.9" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="16" cy="15.5" r="2.4" fill="#fff" stroke="#1c2433" stroke-width="1" />
+            <path d="M16 14.2v1.4h1.1" fill="none" stroke="#1c2433" stroke-width="0.8" stroke-linecap="round" />
+            {/* 窓と入口 */}
+            <rect x="4" y="18.5" width="3.5" height="3" fill="#7cc4f2" />
+            <rect x="4" y="24" width="3.5" height="3" fill="#7cc4f2" />
+            <rect x="24.5" y="18.5" width="3.5" height="3" fill="#7cc4f2" />
+            <rect x="24.5" y="24" width="3.5" height="3" fill="#7cc4f2" />
+            <rect x="13.6" y="23" width="4.8" height="7" rx="0.6" fill="#8a5a2b" />
           </svg>
         </div>
       </div>
