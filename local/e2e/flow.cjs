@@ -199,8 +199,8 @@ async function scanResult(page, name) {
     check((await parent.innerText("[data-testid=notice]")).includes("3年1組1番 保護者1"), "parent 1 registered");
     check(!parent.url().includes("#"), "card content is removed from the address bar");
     check(
-      /あと\d+秒で新しいQRに変わります/.test(await parent.innerText("[data-testid=countdown]")) && (await parent.locator(".countdown .countdown-icon").count()) === 1,
-      "pass shows the seconds left and a school building at the tip of the gauge",
+      /あと\d+秒で新しいQRに変わります/.test(await parent.innerText("[data-testid=countdown]")) && (await parent.locator(".run .run-kid").count()) === 1,
+      "pass shows the seconds left and a child running to the school",
     );
     await parent.locator("[data-testid=pass-qr] svg").waitFor();
     await parent.screenshot({ path: `${S}/shots/parent1.png` });
