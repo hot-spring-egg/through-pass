@@ -35,17 +35,72 @@ function PassQr({ pass }: { pass: StoredPass }) {
       clearInterval(t);
     };
   }, [pass.id]);
-  return (
+  // QRをタッチすると、白い画面いっぱいにQRを大きく出す（暗い所や日なたでも読み取りやすくする）。
+  // 明るい表示のあいだは、スマホの画面が暗くなったり消えたりしないようにする。
+  const [bright, setBright] = useState(false);
+  useWakeLock(bright);
+  useEffect(() => {
+    if (!bright) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBright(false);
+    document.addEventListener("keydown", onKey);
+    document.documentElement.classList.add("bright-on");
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.documentElement.classList.remove("bright-on");
+    };
+  }, [bright]);
+  const gauge = (
     <>
-      <div class="qr" data-testid="pass-qr" dangerouslySetInnerHTML={{ __html: svg }} />
       {/* 残り時間のゲージ。子どもが学校に向かって走り、着いたら新しいQRに変わる */}
       <RunGauge left={left} total={PASS_REFRESH_SEC} />
       <p class="countdown-text" data-testid="countdown">
         あと<b>{left}</b>秒で新しいQRに変わります
       </p>
-      <p class="muted center small">QRは{PASS_REFRESH_SEC}秒ごとに変わります（スクリーンショットは使えません）</p>
     </>
   );
+  return (
+    <>
+      <button type="button" class="qr qr-tap" data-testid="pass-qr" aria-label="QRを明るく大きく表示する" onClick={() => setBright(true)} dangerouslySetInnerHTML={{ __html: svg }} />
+      <p class="qr-hint">QRをタッチすると、画面が明るくなります</p>
+      {!bright && gauge}
+      <p class="muted center small">QRは{PASS_REFRESH_SEC}秒ごとに変わります（スクリーンショットは使えません）</p>
+      {bright && (
+        <div class="bright" data-testid="bright" role="dialog" aria-label="明るい表示" onClick={() => setBright(false)}>
+          <p class="bright-label">{cardLabel(pass)}</p>
+          <div class="bright-qr" dangerouslySetInnerHTML={{ __html: svg }} />
+          <div class="bright-gauge">{gauge}</div>
+          <p class="bright-close">もう一度タッチすると、元の画面に戻ります</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** on のあいだ、画面が暗くなったり消えたりしないようにする（対応していないブラウザでは何もしない） */
+function useWakeLock(on: boolean) {
+  useEffect(() => {
+    if (!on || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let stop = false;
+    const get = () => {
+      if (document.visibilityState !== "visible") return;
+      navigator.wakeLock.request("screen").then(
+        (l) => {
+          if (stop) l.release().catch(() => {});
+          else lock = l;
+        },
+        () => {},
+      );
+    };
+    get();
+    // ほかのアプリに切り替えると外れるので、戻ってきたらもう一度
+    document.addEventListener("visibilitychange", get);
+    return () => {
+      stop = true;
+      document.removeEventListener("visibilitychange", get);
+      lock?.release().catch(() => {});
+    };
+  }, [on]);
 }
 
 function CardScanner({ onDone, onCancel }: { onDone: (msg: string) => void; onCancel: () => void }) {

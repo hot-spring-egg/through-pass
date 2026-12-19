@@ -204,6 +204,19 @@ async function scanResult(page, name) {
     );
     await parent.locator("[data-testid=pass-qr] svg").waitFor();
     await parent.screenshot({ path: `${S}/shots/parent1.png` });
+    // QRをタッチすると、白い画面いっぱいにQRが大きく出て、もう一度タッチで戻る
+    await parent.click("[data-testid=pass-qr]");
+    await parent.locator(".bright-qr svg").waitFor();
+    const bq = await parent.locator(".bright-qr").boundingBox();
+    const vw = parent.viewportSize().width;
+    check(
+      bq.width > vw * 0.85 && (await parent.locator("[data-testid=bright] [data-testid=countdown]").count()) === 1 && (await parent.innerText("[data-testid=bright]")).includes("3年1組1番"),
+      "tapping the QR shows it large on a white screen with the countdown",
+    );
+    await parent.screenshot({ path: `${S}/shots/parent1-bright.png` });
+    await parent.click("[data-testid=bright]");
+    await parent.locator("[data-testid=bright]").waitFor({ state: "detached" });
+    check((await parent.locator(".bright").count()) === 0, "tapping again goes back to the normal screen");
     const p1video = await toY4m(parent.locator("[data-testid=pass-qr]"), "p1");
 
     const parent2Ctx = await browser.newContext({ ...devices["Pixel 7"] });
