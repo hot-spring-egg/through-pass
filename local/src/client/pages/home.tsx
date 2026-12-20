@@ -36,7 +36,7 @@ function PassQr({ pass }: { pass: StoredPass }) {
     };
   }, [pass.id]);
   // QRをタッチすると、白い画面いっぱいにQRを大きく出す（暗い所や日なたでも読み取りやすくする）。
-  // 明るい表示のあいだは、スマホの画面が暗くなったり消えたりしないようにする。
+  // 大きく出しているあいだは、スマホの画面が暗くなったり消えたりしないようにする。
   const [bright, setBright] = useState(false);
   useWakeLock(bright);
   useEffect(() => {
@@ -60,12 +60,12 @@ function PassQr({ pass }: { pass: StoredPass }) {
   );
   return (
     <>
-      <button type="button" class="qr qr-tap" data-testid="pass-qr" aria-label="QRを明るく大きく表示する" onClick={() => setBright(true)} dangerouslySetInnerHTML={{ __html: svg }} />
-      <p class="qr-hint">QRをタッチすると、画面が明るくなります</p>
+      <button type="button" class="qr qr-tap" data-testid="pass-qr" aria-label="QRコードを大きく表示する" onClick={() => setBright(true)} dangerouslySetInnerHTML={{ __html: svg }} />
+      <p class="qr-hint">タッチすると、QRコードを大きく表示します</p>
       {!bright && gauge}
       <p class="muted center small">QRは{PASS_REFRESH_SEC}秒ごとに変わります（スクリーンショットは使えません）</p>
       {bright && (
-        <div class="bright" data-testid="bright" role="dialog" aria-label="明るい表示" onClick={() => setBright(false)}>
+        <div class="bright" data-testid="bright" role="dialog" aria-label="QRコードの大きな表示" onClick={() => setBright(false)}>
           <p class="bright-label">{cardLabel(pass)}</p>
           <div class="bright-qr" dangerouslySetInnerHTML={{ __html: svg }} />
           <div class="bright-gauge">{gauge}</div>
